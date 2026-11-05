@@ -56,6 +56,9 @@ dkms.conf
 # debug information files
 *.dwo
 
+# Kaluf's specific!
+
 .idea
 build
 server_app
+monitor_app

@@ -1,32 +1,44 @@
 # ---- Configuration -----------------------------------------------------------
 CC      := gcc
-CFLAGS  := -std=c2x -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -MMD -MP
-LDFLAGS :=
+DEBUG   ?= 0
+CFLAGS  := -std=c2x -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -MMD -MP -DDEBUG_BUILD=$(DEBUG) -fopenmp
+LDFLAGS := -fopenmp
 
-TARGET     := server_app
 BUILD_DIR  := build
 
-SRC_DIRS   := server sharedLibs
-SRCS       := $(wildcard $(addsuffix /*.c,$(SRC_DIRS)))
-OBJS       := $(SRCS:%.c=$(BUILD_DIR)/%.o)
-DEPS       := $(OBJS:.o=.d)
+SHARED_SRCS  := $(wildcard sharedLibs/*.c)
+
+SERVER_SRCS  := $(wildcard server/*.c) $(SHARED_SRCS)
+SERVER_OBJS  := $(SERVER_SRCS:%.c=$(BUILD_DIR)/%.o)
+
+MONITOR_SRCS := $(wildcard monitoring/*.c) $(SHARED_SRCS)
+MONITOR_OBJS := $(MONITOR_SRCS:%.c=$(BUILD_DIR)/%.o)
+
+DEPS := $(sort $(SERVER_OBJS:.o=.d) $(MONITOR_OBJS:.o=.d))
 
 # ---- Rules -------------------------------------------------------------------
-.PHONY: all clean run
+.PHONY: all debug clean run
 
-all: $(TARGET)
+all: server_app monitor_app
 
-$(TARGET): $(OBJS)
-	$(CC) $(OBJS) -o $@ $(LDFLAGS)
+debug:
+	$(MAKE) clean
+	$(MAKE) DEBUG=1
+
+server_app: $(SERVER_OBJS)
+	$(CC) $(SERVER_OBJS) -o $@ $(LDFLAGS)
+
+monitor_app: $(MONITOR_OBJS)
+	$(CC) $(MONITOR_OBJS) -o $@ $(LDFLAGS)
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-run: $(TARGET)
-	./$(TARGET) $(PORT)
+run: server_app
+	./server_app $(PORT)
 
 clean:
-	rm -rf $(BUILD_DIR) $(TARGET)
+	rm -rf $(BUILD_DIR) server_app monitor_app
 
 -include $(DEPS)

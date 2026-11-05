@@ -1,8 +1,8 @@
-#include "logger.h"
-
 #include <stdio.h>
 #include <time.h>
 #include <stdarg.h>
+
+#include "logger.h"
 
 static const char *level_name[] = {
     [DEBUG]   = "DEBUG",
@@ -20,9 +20,15 @@ static const char *level_color[] = {
 
 #define RESET_COLOR "\033[0m"
 
+#ifndef DEBUG_BUILD
+    #define DEBUG_BUILD 0
+#endif
+
 extern char* identity;
 
 void log_msg(LogLevel level, char *msg, ...) {
+    if (level == DEBUG && !DEBUG_BUILD) return;
+
     FILE* output = level == ERROR ? stderr : stdout;
 
     const time_t t = time(NULL);
@@ -37,4 +43,6 @@ void log_msg(LogLevel level, char *msg, ...) {
     va_end(argp);
 
     fprintf(output, "\n");
+
+    fflush(output);
 }
