@@ -62,3 +62,4 @@ dkms.conf
 build
 server_app
 monitor_app
+client_app

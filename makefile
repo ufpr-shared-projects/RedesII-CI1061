@@ -14,12 +14,15 @@ SERVER_OBJS  := $(SERVER_SRCS:%.c=$(BUILD_DIR)/%.o)
 MONITOR_SRCS := $(wildcard monitoring/*.c) $(SHARED_SRCS)
 MONITOR_OBJS := $(MONITOR_SRCS:%.c=$(BUILD_DIR)/%.o)
 
-DEPS := $(sort $(SERVER_OBJS:.o=.d) $(MONITOR_OBJS:.o=.d))
+CLIENT_SRCS  := $(wildcard client/*.c) $(SHARED_SRCS)
+CLIENT_OBJS  := $(CLIENT_SRCS:%.c=$(BUILD_DIR)/%.o)
+
+DEPS := $(sort $(SERVER_OBJS:.o=.d) $(MONITOR_OBJS:.o=.d) $(CLIENT_OBJS:.o=.d))
 
 # ---- Rules -------------------------------------------------------------------
 .PHONY: all debug clean run
 
-all: server_app monitor_app
+all: server_app monitor_app client_app
 
 debug:
 	$(MAKE) clean
@@ -31,6 +34,9 @@ server_app: $(SERVER_OBJS)
 monitor_app: $(MONITOR_OBJS)
 	$(CC) $(MONITOR_OBJS) -o $@ $(LDFLAGS)
 
+client_app: $(CLIENT_OBJS)
+	$(CC) $(CLIENT_OBJS) -o $@ $(LDFLAGS) -lrt
+
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -39,6 +45,6 @@ run: server_app
 	./server_app $(PORT)
 
 clean:
-	rm -rf $(BUILD_DIR) server_app monitor_app
+	rm -rf $(BUILD_DIR) server_app monitor_app client_app
 
 -include $(DEPS)
