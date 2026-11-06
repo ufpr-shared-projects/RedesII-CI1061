@@ -50,6 +50,9 @@ int init_server_socket(struct addrinfo *res, int *sockfd) {
         return FATAL_ERROR;
     }
 
+    if (setsockopt(*sockfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0)
+        log_msg(ERROR, "setsockopt");
+
     // Free res structure
     freeaddrinfo(res);
 
@@ -98,6 +101,9 @@ int init_client_socket(struct addrinfo *res, int *sockfd) {
         freeaddrinfo(res);
         return FATAL_ERROR;
     }
+
+    if (setsockopt(*sockfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0)
+        log_msg(ERROR, "setsockopt");
 
     // Free res structure
     freeaddrinfo(res);

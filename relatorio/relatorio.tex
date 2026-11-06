@@ -1,0 +1,50 @@
+% Preamble
+\documentclass[11pt]{article}
+
+% Packages
+\usepackage{amsmath}
+
+
+\title{Trabalho Prático – Sistema de Balanceamento de Cargas}
+\author{EDUARDO KALUF GRR20241770\\PEDRO TAKEO SHIMA GRR20240627\\SERGIO SIVONEI DE SANT'ANA FILHO GRR20242337\\}
+\date{\today}
+
+\begin{document}
+
+    \section{Introdução e Descrição do Sistema}\label{sec:introducao}
+
+    Neste trabalho um sistema cliente-servidor utilizando comunicação TCP concorrente foi desenvolvido, além disso,
+    um balanceador de cargas é responsável por intermediar a comunicação entre as duas entidades.
+    Existe também um sistema de monitoramento, que periodicamente envia mensagens para os servidores verificando a saúde deles.
+
+    O trabalho foi desenvolvido utilizando a linguagem C, bibliotecas OpenMP para a criação de threads,
+    e um script .sh para testes.
+
+    Inicialmente foi projetado funções genéricas para conexão TCP, disponíveis em sharedLibs.
+    Logo em seugida, um logger robusto para depuração dos serviços distribuidos.
+    A proxima etapa consistiu em criar um servidor e realizar conexões na mão a fim de verificar se a conexão
+    esta funcionando, com isso concistente, o serviço de monitoramente para M servidores foi criado apenas verificando se estava saudavel ou não
+    Em seguida, foi criado um prototipo do balanceador de cargas, o cliente foi feito e testado diretamente contra o servidor.
+    O arquivo de conexões foi estabelido pelo serviço de monitoramento e o loadbalancer foi finalizado
+    Com isso o trabalho estava quase pronto, a ultima etapa foi refinamento dos códigos em geral, fazer com que os servidores
+    fossem autorecuperaveis e criar o script de testes geral.
+
+
+    \section{Decisões de projeto}\label{sec:decisoes-de-projeto}
+
+    \subsection{Clientes}\label{subsec:clientes}
+
+    \subsection{Load Balancer}\label{subsec:load-balancer}
+
+    \subsection{Servidores}\label{subsec:servidores}
+
+    \subsection{Sistema de Monitoramento}\label{subsec:sistema-de-monitoramento}
+
+    \subsection{Tabela}\label{subsec:tabela}
+
+    \subsection{Scripts, Logs e Outros}\label{subsec:scripts-logs-e-outros}
+
+
+    \section{Conclusão}\label{sec:conclusao}
+
+\end{document}
