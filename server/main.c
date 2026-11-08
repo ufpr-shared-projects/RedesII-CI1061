@@ -1,7 +1,6 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netdb.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "../sharedLibs/logger.h"
@@ -17,6 +16,41 @@ void treat_workload(int seconds) {
     log_msg(INFO, "Workload received: %d", seconds);
     sleep(seconds);
     log_msg(INFO, "Finished workload %d", seconds);
+}
+
+void handle_connection(int connfd) {
+    log_msg(INFO, "Connected");
+
+    struct msg request;
+
+    if (recv_msg(connfd, &request) != OK) {
+        log_msg(ERROR, "recv_msg");
+        close(connfd);
+        return;
+    }
+
+    struct msg response;
+    response.type = request.type;
+
+    if (request.type == WORK_LOAD) {
+        log_msg(INFO, "Work load msg received");
+
+        struct workload_msg *workload = (struct workload_msg *) request.data;
+
+        treat_workload(workload->seconds);
+
+        strncpy(response.data, response_quote, MSG_BUF_SIZE);
+    } else if (request.type == HEALTH_CHECK) {
+        log_msg(INFO, "Health check msg received");
+
+        strncpy(response.data, health_response, MSG_BUF_SIZE);
+    } else {
+        log_msg(WARNING, "Unknown msg type %d", request.type);
+    }
+
+    send_msg(connfd, &response);
+
+    close(connfd);
 }
 
 int main(int argc, char *argv[]) {
@@ -36,62 +70,24 @@ int main(int argc, char *argv[]) {
     struct sockaddr_storage lb_addr;
     socklen_t addr_len;
 
-    while (1) {
-        log_msg(INFO, "Waiting for connections...");
+    #pragma omp parallel
+    {
+        #pragma omp single nowait
+        {
+            while(1) {
+                log_msg(INFO, "Waiting for connections...");
 
-        // Accepts connection from the load balancer
-        addr_len = sizeof(lb_addr);
-        int connfd = accept(sockfd, (struct sockaddr *) &lb_addr, &addr_len);
+                addr_len = sizeof(lb_addr);
+                int connfd = accept(sockfd, (struct sockaddr *) &lb_addr, &addr_len);
 
-        if (connfd < 0) {
-            log_msg(ERROR, "accept");
-            continue;
-        }
+                if (connfd < 0) {
+                    log_msg(ERROR, "accept");
+                    continue;
+                }
 
-        const pid_t pid = fork();
-        if (pid < 0) {
-            log_msg(ERROR, "fork");
-            continue;
-        }
-        if (pid == 0) { // Child process
-            close(sockfd);
-
-            log_msg(INFO, "Connected");
-
-            struct msg request;
-
-            if (recv_msg(connfd, &request) != OK) {
-                log_msg(ERROR, "recv_msg");
-                close(connfd);
-                exit(0);
+                #pragma omp task firstprivate(connfd)
+                handle_connection(connfd);
             }
-
-            struct msg response;
-            response.type = request.type;
-
-            if (request.type == WORK_LOAD) {
-                log_msg(INFO, "Work load msg received");
-
-                struct workload_msg *workload = (struct workload_msg *) request.data;
-
-                treat_workload(workload->seconds);
-
-                strncpy(response.data, response_quote, MSG_BUF_SIZE);
-            } else if (request.type == HEALTH_CHECK) {
-                log_msg(INFO, "Health check msg received");
-
-                strncpy(response.data, health_response, MSG_BUF_SIZE);
-            } else {
-                log_msg(WARNING, "Unknown msg type %d", request.type);
-            }
-
-            send_msg(connfd, &response);
-
-            close(connfd);
-
-            exit(0);
         }
-
-        close(connfd);
     }
 }

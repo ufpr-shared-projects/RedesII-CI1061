@@ -41,6 +41,9 @@ int init_server_socket(struct addrinfo *res, int *sockfd) {
         return FATAL_ERROR;
     }
 
+    if (setsockopt(*sockfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0)
+        log_msg(ERROR, "setsockopt");
+
     // Bind socket to the returned local address
     if (bind(*sockfd, res->ai_addr, res->ai_addrlen) < 0) {
         log_msg(ERROR, "bind");
@@ -98,6 +101,9 @@ int init_client_socket(struct addrinfo *res, int *sockfd) {
         return FATAL_ERROR;
     }
 
+    if (setsockopt(*sockfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0)
+        log_msg(ERROR, "setsockopt");
+
     // Free res structure
     freeaddrinfo(res);
 
@@ -132,7 +138,7 @@ int recv_msg(int sockfd, struct msg *m) {
         ssize_t n = recv(sockfd, buffer + received, msg_len - received, 0);
 
         if (n <= 0) {
-            log_msg(ERROR, "recv");
+            log_msg(ERROR, "recv_msg");
             return FATAL_ERROR;
         }
 
