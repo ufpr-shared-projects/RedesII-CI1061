@@ -9,7 +9,7 @@
 #include "../sharedLibs/utils.h"
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
-#include "../server/server.h"
+#include "../sharedLibs/table.h"
 
 static int handle_connection(int client_fd, server_info server) {
     int id = omp_get_thread_num();
@@ -18,7 +18,7 @@ static int handle_connection(int client_fd, server_info server) {
     struct msg request; 
     struct addrinfo *res;
 
-    if (init_client_res(&res, server.host, server.port) != OK) {
+    if (init_client_res(&res, server.addr.ip, server.addr.port) != OK) {
         log_msg(ERROR, "init res failed");
         return FATAL_ERROR;
     }
@@ -30,26 +30,26 @@ static int handle_connection(int client_fd, server_info server) {
 
     if (recv_msg(client_fd, &request) != OK) {
         log_msg(ERROR, "no request received");
-        close(client_fd);
-        break;
+        close(server.sockfd);
+        return FATAL_ERROR;
     }
 
     if (send_msg(server.sockfd, &request) != OK) {
         log_msg(ERROR, "no request sent");
         close(server.sockfd);
-        break;
+        return FATAL_ERROR;
     }
     
     if (recv_msg(server.sockfd, &request) != OK) {
         log_msg(ERROR, "no request received");
         close(server.sockfd);
-        break;
+        return FATAL_ERROR;
     }
 
     if (send_msg(client_fd, &request) != OK) {
         log_msg(ERROR, "no request sent");
-        close(client_fd);
-        break;
+        close(server.sockfd);
+        return FATAL_ERROR;
     }
     
     close(server.sockfd);
@@ -59,36 +59,45 @@ static int handle_connection(int client_fd, server_info server) {
 
 char *identity = "load_balancer";
 
-static server_info round_robin (int current, int n_servers) {
+static server_info round_robin (int *current, int n_servers) {
     //TODO implement the logic of reading the table to choose the server
     // READ THE FILE TABLE TO THE MEMORY
     // return the correct next server.
     cluster_data cluster;
+    FILE table;
     server_info server;
-    //TODO function read table to cluster data
-
+    init_table_buffer(&cluster, n_servers);
+    read_table(&table, &cluster); 
     // round robin algorithm to choose the next server based only on the UP servers.
     int idx;
-    for (idx = (current + 1) % n_servers; cluster.servers[idx].status != UP; idx = (idx + 1) % n_servers);
+    for (idx = (*current + 1) % n_servers; cluster.servers[idx].status != ACTIVATE_SERVER; idx = (idx + 1) % n_servers);
+    cluster.servers[idx].active_connections++; // Increment the active connections for the chosen server
+
+    //write back the updated active connections to the table file
+    write_to_file(&table, &cluster); 
     server = cluster.servers[idx];
-    
+    *current = idx; 
     return server;
 }
 
-static server_info least_connections (int current, int n_servers) {
+static server_info least_connections (int *current, int n_servers) {
     //TODO implement the logic of reading the table to choose the server
     // READ THE FILE TABLE TO THE MEMORY
     // return the correct next server.
     cluster_data cluster;
+    FILE table;
+    init_table_buffer(&cluster, n_servers);
+    read_table(&table, &cluster);
     server_info server;
     server.active_connections = cluster.total_connections; // Initialize with a large number
     //TODO function read table to cluster data
     for(int i = 0; i < n_servers; i++) {
-        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections) {
+        if (cluster.servers[i].status == ACTIVATE_SERVER && cluster.servers[i].active_connections < server.active_connections) {
             server = cluster.servers[i];
         }
     }
-
+    *current = server.id; 
+    write_to_file(&table, &cluster); //write back the updated active connections to the table file
     return server;
 }
 
@@ -99,21 +108,22 @@ int main (int argc, char **argv) {
     int option;
     char *port = NULL;
 
-    server_info (*policy)(int, int) = NULL;
+    server_info (*policy)(int *, int) = NULL;
 
-    while ((option = getopt(argc, argv, "rcls:p:")) != -1) {
+    while ((option = getopt(argc, argv, "a:s:p:")) != -1) {
         switch (option)
         {
-        case 'l':
-            //init_logger();
-            break;
-        case 'r':
-            policy = round_robin;
-            printf("round robin\n");
-            break;
-        case 'c':
-            policy = least_connections;
-            printf("least connection\n");
+        case 'a':
+            if (optarg[0] == 'r') {
+                policy = round_robin;
+                printf("round robin\n");
+            } else if (optarg[0] == 'l') {
+                policy = least_connections;
+                printf("least connection\n");
+            } else {
+                fprintf(stderr, "Usage: %s [-a] <r | l> [-s] <n_servers> [-p] <port>\n", argv[0]);
+                exit(1);
+            }
             break;
         case 's':
             n_servers = atoi(optarg);
@@ -122,32 +132,31 @@ int main (int argc, char **argv) {
             port = optarg;
             break;
         default:
-            fprintf(stderr, "Usage: %s [-l] [-f map_file] [-i interface]\n", argv[0]);
+            fprintf(stderr, "Usage: %s [-a] <r | l> [-s] <n_servers> [-p] <port>\n", argv[0]);
             exit(1);
             break;
         }
     }
 
     if (policy == NULL || port == NULL || n_servers <= 0) {
-        fprintf(stderr, "Usage: %s [-l] [-f map_file] [-i interface]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [-a] <r | l> [-s] <n_servers> [-p] <port>\n", argv[0]);
         return FATAL_ERROR;
     }
 
     int listen_fd;
     struct addrinfo *res;
 
-    init_server_res(&res, port);
-    init_server_socket(res, &listen_fd);
-
     struct sockaddr_storage client_addr;
     socklen_t addr_len = sizeof(client_addr);
-    
+    init_server_res(&res, port);
+    init_server_socket(res, &listen_fd);
     #pragma omp parallel
     {        
         #pragma omp single
         {   
-            for (int i = 0; i < n_servers; i = (i + 1) % n_servers) { // infinite loop
+            while (1) {
                 printf("Waiting for connections...\n");
+
                 int client_fd = accept(listen_fd, (struct sockaddr *) &client_addr, &addr_len);
 
                 if (client_fd < 0) {
@@ -156,15 +165,14 @@ int main (int argc, char **argv) {
                     continue;
                 }
 
-                server_info current_server = policy(current_server_id, n_servers); 
+                server_info current_server = policy(&current_server_id, n_servers); 
                 current_server_id = current_server.id;
+
                 #pragma omp task firstprivate(client_fd, current_server)
                 {
                     handle_connection(client_fd, current_server);
                     close(client_fd);
                 }
-            
-                printf("iteration %d\n", i);
             }
         }
     }

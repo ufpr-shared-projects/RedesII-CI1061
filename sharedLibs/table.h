@@ -1,8 +1,14 @@
 #ifndef TABLE_H
 #define TABLE_H
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <sys/file.h>
+
+#include <stdio.h>
+#include "utils.h"
+#include "table.h"
+#include "logger.h"
 
 #define TABLE_NAME "server_table.txt"
 #define IP_SIZE 32
@@ -32,26 +38,19 @@ typedef struct cluster_data{
     struct server_info* servers; // actual individual server data
 } cluster_data;
 
-#include <stdio.h>
-#include "utils.h"
-#include "table.h"
-#include "logger.h"
-
-
-int exlock_table(FILE** table_out);
-
-int shlock_table(FILE** table_out);
+int lock_table(FILE** table_out);
 
 int close_table(FILE* table);
 
-int write_to_file(FILE* table, cluster_data* mod_table);
-
+// locks the table file and reads; the file will be unlocked only in the write_to_file (because every operation will read, modificate and write)
+// receive the FILE placeholder and the cluster_data struct to fill both with the data read from the file
 int read_table(FILE* table, cluster_data* mod_table);
 
+// write the modified table data to the file and unlocks it
+int write_to_file(FILE* table, cluster_data* mod_table);
+
+// receive an already allocated cluster_data struct and allocates the server_info array inside it (malloc)
 int init_table_buffer(cluster_data* table, int max_servers);
-
-int func_set(int operation, int server_id, cluster_data* table_buf);
-
 
 
 #endif //TABLE_H

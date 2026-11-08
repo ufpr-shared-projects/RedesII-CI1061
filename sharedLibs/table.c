@@ -1,10 +1,14 @@
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/file.h>
 #include "utils.h"
 #include "table.h"
 #include "logger.h"
 
 
-int exlock_table(FILE** table_out) {
+int lock_table(FILE** table_out) {
 
     FILE* table = fopen(TABLE_NAME, "r+");
     if (!table) {
@@ -20,38 +24,16 @@ int exlock_table(FILE** table_out) {
         return FATAL_ERROR;
     }
 
-    if (ftruncate(fdes, 0) < 0) {   // Erases data if file lock is successful (race conditions)
-        log_msg(ERROR, "Couldn't wipe table");
-        flock(fdes, LOCK_UN);
-        fclose(table);
-        return FATAL_ERROR;
-    }
-
-    rewind(table);
+    // if (ftruncate(fdes, 0) < 0) {   // Erases data if file lock is successful (race conditions)
+    //     log_msg(ERROR, "Couldn't wipe table");
+    //     flock(fdes, LOCK_UN);
+    //     fclose(table);
+    //     return FATAL_ERROR;
+    // }
     *table_out = table;
     return OK;
 }
 
-int shlock_table(FILE** table_out) {
-
-    FILE* table = fopen(TABLE_NAME, "r");
-    if (!table) {
-        log_msg(ERROR, "Server Table not found. Make sure the file exists");
-        return FATAL_ERROR;
-    }
-
-    int fdes = fileno(table);
-
-    if (flock(fdes, LOCK_SH)) {  // Shared lock (read)
-        log_msg(ERROR, "Unable to lock table for reading");
-        fclose(table);
-        return FATAL_ERROR;
-    }
-
-    rewind(table);
-    *table_out = table;
-    return OK;
-}
 
 int close_table(FILE* table) {
     int fdes = fileno(table);
@@ -71,13 +53,13 @@ int close_table(FILE* table) {
 
 int write_to_file(FILE* table, cluster_data* mod_table){
     int fdes = fileno(table);
-    int wrt_stts = 0;
+    int wrt_stts = OK;
 
-    if (fwrite(&mod_table->max_servers, sizeof(int), 1, table) != 1) wrt_stts = -1;
-    if (fwrite(&mod_table->active_servers, sizeof(int), 1, table) != 1 ) wrt_stts = -1;
-    if (fwrite(&mod_table->total_connections, sizeof(int), 1, table) != 1) wrt_stts = -1;
+    if (fwrite(&mod_table->max_servers, sizeof(int), 1, table) != 1) wrt_stts = FATAL_ERROR;
+    if (fwrite(&mod_table->active_servers, sizeof(int), 1, table) != 1 ) wrt_stts = FATAL_ERROR;
+    if (fwrite(&mod_table->total_connections, sizeof(int), 1, table) != 1) wrt_stts = FATAL_ERROR;
 
-    if (wrt_stts < 0) {
+    if (wrt_stts != OK) {
         log_msg(ERROR, "Failed to write cluster metadata");
         flock(fdes, LOCK_UN);
         fclose(table);
@@ -88,29 +70,34 @@ int write_to_file(FILE* table, cluster_data* mod_table){
     if (mod_table->max_servers > 0 && mod_table->servers) {
         size_t amt_written = fwrite(mod_table->servers, sizeof(server_info), mod_table->max_servers, table);
 
-        if (amt_written != mod_table->max_servers) {
+        if (amt_written != (size_t)mod_table->max_servers) {
             log_msg(ERROR, "Failed to write server table entries");
             flock(fdes, LOCK_UN);
             fclose(table);
             return FATAL_ERROR;
         }
-    }
+    }   
 
-    return OK;
-
+    return close_table(table);
 }
 
-int read_table(FILE* table, cluster_data* mod_table){
+int read_table(FILE *table, cluster_data* mod_table){
+
+    if (lock_table(&table) != OK) {
+        log_msg(ERROR, "Failed to lock table for writing");
+        return FATAL_ERROR;
+    }
+
     int fdes = fileno(table);
 
     // Read header
-    int rd_stts = 0;
+    int rd_stts = OK;
 
-    if(fread(&mod_table->max_servers, sizeof(int), 1, table)) rd_stts = -1;
-    if(fread(&mod_table->active_servers, sizeof(int), 1, table)) rd_stts = -1;
-    if(fread(&mod_table->total_connections, sizeof(int), 1, table)) rd_stts = -1;
+    if(fread(&mod_table->max_servers, sizeof(int), 1, table)) rd_stts = FATAL_ERROR;
+    if(fread(&mod_table->active_servers, sizeof(int), 1, table)) rd_stts = FATAL_ERROR;
+    if(fread(&mod_table->total_connections, sizeof(int), 1, table)) rd_stts = FATAL_ERROR;
 
-    if (rd_stts < 0){
+    if (rd_stts != OK){
         log_msg(ERROR, "Failed to read cluster metadata");
         flock(fdes, LOCK_UN);
         fclose(table);
@@ -118,15 +105,6 @@ int read_table(FILE* table, cluster_data* mod_table){
     }
 
     if (mod_table->max_servers > 0) {
-
-        mod_table->servers = malloc(sizeof(server_info) * mod_table->max_servers);
-
-        if (!mod_table->servers) { 
-            log_msg(ERROR, "Memory allocation failed for server table");
-            flock(fdes, LOCK_UN);
-            fclose(table);
-            return FATAL_ERROR;
-        }
 
         size_t amt_read = fread(mod_table->servers, sizeof(server_info), mod_table->max_servers, table);
 
@@ -153,7 +131,7 @@ int init_table_buffer(cluster_data* table, int max_servers){
     }
     
     table->servers = malloc(max_servers * sizeof(server_info));
-    if (table->servers) {
+    if (!table->servers) {
         log_msg(ERROR, "Failed to allocate table buffer");
         return FATAL_ERROR;
     }
@@ -165,30 +143,6 @@ int init_table_buffer(cluster_data* table, int max_servers){
     return OK;
 }
 
-int func_set(int operation, int server_id, cluster_data* table_buf){
-
-    FILE* table;
-    if(!exlock_table(&table)) return FATAL_ERROR;
-    int fdes = fileno(table);
-
-        
-
-    if(operation == DEACTIVATE_SERVER){
-        if(read_table(table, table_buf)) return FATAL_ERROR;
-
-        //change values for 
-        if(write_to_file(table, table_buf)) return FATAL_ERROR;
-    }
-    else if(operation == ACTIVATE_SERVER){
-        if(read_table(table, table_buf)) return FATAL_ERROR;
-
-        //change values for 
-        if(write_to_file(table, table_buf)) return FATAL_ERROR;
-    }
-
-    if(!close(table)) return FATAL_ERROR;
-
-}
 
 
 
