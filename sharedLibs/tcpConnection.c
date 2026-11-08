@@ -2,7 +2,6 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdlib.h>
-#include <errno.h>
 #include <sys/socket.h>
 #include <netdb.h>
 
@@ -42,6 +41,9 @@ int init_server_socket(struct addrinfo *res, int *sockfd) {
         return FATAL_ERROR;
     }
 
+    if (setsockopt(*sockfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0)
+        log_msg(ERROR, "setsockopt");
+
     // Bind socket to the returned local address
     if (bind(*sockfd, res->ai_addr, res->ai_addrlen) < 0) {
         log_msg(ERROR, "bind");
@@ -49,9 +51,6 @@ int init_server_socket(struct addrinfo *res, int *sockfd) {
         freeaddrinfo(res);
         return FATAL_ERROR;
     }
-
-    if (setsockopt(*sockfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0)
-        log_msg(ERROR, "setsockopt");
 
     // Free res structure
     freeaddrinfo(res);
@@ -119,14 +118,8 @@ int send_msg(int sockfd, const struct msg *m) {
     while (sent < msg_len) {
         ssize_t n = send(sockfd, buffer + sent, msg_len - sent, 0);
 
-        if (n < 0) {
-            if (errno == EINTR) // If the error was made by the timer try again!
-                continue;
+        if (n <= 0) {
             log_msg(ERROR, "send_msg");
-            return FATAL_ERROR;
-        }
-
-        if (n == 0) {
             return FATAL_ERROR;
         }
 
@@ -144,13 +137,8 @@ int recv_msg(int sockfd, struct msg *m) {
     while (received < msg_len) {
         ssize_t n = recv(sockfd, buffer + received, msg_len - received, 0);
 
-        if (n < 0) {
-            if (errno == EINTR) // If the error was made by the timer try again!
-                continue;
-            return FATAL_ERROR;
-        }
-
-        if (n == 0) {
+        if (n <= 0) {
+            log_msg(ERROR, "recv_msg");
             return FATAL_ERROR;
         }
 

@@ -35,7 +35,7 @@ monitor_app: $(MONITOR_OBJS)
 	$(CC) $(MONITOR_OBJS) -o $@ $(LDFLAGS)
 
 client_app: $(CLIENT_OBJS)
-	$(CC) $(CLIENT_OBJS) -o $@ $(LDFLAGS) -lrt
+	$(CC) $(CLIENT_OBJS) -o $@ $(LDFLAGS)
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)

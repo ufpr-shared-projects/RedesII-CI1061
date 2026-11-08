@@ -5,26 +5,22 @@
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
 #include "../sharedLibs/utils.h"
-#include "timer.h"
 
 char *identity = "CLIENT"; // Service name printed in the logs
 
 int main(int argc, char *argv[]) {
     if (argc != 4) {
-        log_msg(ERROR, "Correct usage: %s <lb-ip> <lb-port> <client-time>", argv[0]);
+        log_msg(ERROR, "Correct usage: %s <lb-ip> <lb-port> <n-requests>", argv[0]);
         return 1;
     }
 
     srand(0);
 
-    char *host = argv[1]; // lb address
-    char *port = argv[2]; // lb port
+    char *host = argv[1];       // lb address
+    char *port = argv[2];       // lb port
+    int   n    = atoi(argv[3]); // number of requests
 
-    char *endptr;
-    long t = strtol(argv[3], &endptr, 10);
-    time_init(t);
-
-    while (1) {
+    for (int i = 0; i < n; i++) {
         int sockfd;
         struct addrinfo *res;
 
