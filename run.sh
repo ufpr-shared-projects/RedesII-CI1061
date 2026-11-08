@@ -1,7 +1,7 @@
 #!/bin/bash
 
 localhost=127.0.0.1
-default_lb_port=9000
+default_lb_port=9090
 
 make
 

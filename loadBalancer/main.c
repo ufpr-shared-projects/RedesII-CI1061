@@ -64,19 +64,20 @@ static server_info round_robin (int *current, int n_servers) {
     // READ THE FILE TABLE TO THE MEMORY
     // return the correct next server.
     cluster_data cluster;
-    FILE table;
+    FILE *table = NULL;
     server_info server;
     init_table_buffer(&cluster, n_servers);
-    read_table(&table, &cluster); 
+    while (read_table(table, &cluster) != OK );
     // round robin algorithm to choose the next server based only on the UP servers.
     int idx;
-    for (idx = (*current + 1) % n_servers; cluster.servers[idx].status != ACTIVATE_SERVER; idx = (idx + 1) % n_servers);
+    for (idx = (*current + 1) % n_servers; cluster.servers[idx].status != ACTIVATE_SERVER; idx = (idx + 1) % n_servers); //TODO SEE IF ALL SERVERS ARE DOWN
     cluster.servers[idx].active_connections++; // Increment the active connections for the chosen server
 
     //write back the updated active connections to the table file
-    write_to_file(&table, &cluster); 
+    write_to_file(table, &cluster); 
     server = cluster.servers[idx];
     *current = idx; 
+    free(cluster.servers); // Free the allocated memory for servers
     return server;
 }
 
@@ -85,9 +86,9 @@ static server_info least_connections (int *current, int n_servers) {
     // READ THE FILE TABLE TO THE MEMORY
     // return the correct next server.
     cluster_data cluster;
-    FILE table;
+    FILE *table = NULL;
     init_table_buffer(&cluster, n_servers);
-    read_table(&table, &cluster);
+    while (read_table(table, &cluster) != OK );
     server_info server;
     server.active_connections = cluster.total_connections; // Initialize with a large number
     //TODO function read table to cluster data
@@ -97,7 +98,8 @@ static server_info least_connections (int *current, int n_servers) {
         }
     }
     *current = server.id; 
-    write_to_file(&table, &cluster); //write back the updated active connections to the table file
+    write_to_file(table, &cluster); //write back the updated active connections to the table file
+    free(cluster.servers); // Free the allocated memory for servers
     return server;
 }
 
@@ -147,7 +149,6 @@ int main (int argc, char **argv) {
     struct addrinfo *res;
 
     struct sockaddr_storage client_addr;
-    socklen_t addr_len = sizeof(client_addr);
     init_server_res(&res, port);
     init_server_socket(res, &listen_fd);
     #pragma omp parallel
@@ -156,7 +157,7 @@ int main (int argc, char **argv) {
         {   
             while (1) {
                 printf("Waiting for connections...\n");
-
+                socklen_t addr_len = sizeof(client_addr);
                 int client_fd = accept(listen_fd, (struct sockaddr *) &client_addr, &addr_len);
 
                 if (client_fd < 0) {
