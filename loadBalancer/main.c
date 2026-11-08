@@ -9,79 +9,97 @@
 #include "../sharedLibs/utils.h"
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
+#include "../server/server.h"
 
-int handle_connection(int client_fd, int server_fd) {
+static int handle_connection(int client_fd, server_info server) {
     int id = omp_get_thread_num();
-    printf ("%d: Handling connection from client %d to server %d\n", id, client_fd, server_fd);   
-
-    char *host = "8.8.8.8";
-    char *port = "8080";
+    printf ("%d: Handling connection from client %d to server %d\n", id, client_fd, server.id);   
 
     struct msg request; 
     struct addrinfo *res;
 
-    if (init_client_res(&res, host, port) != OK) {
+    if (init_client_res(&res, server.host, server.port) != OK) {
         log_msg(ERROR, "init res failed");
         return FATAL_ERROR;
     }
 
-    if (init_client_socket(res, &server_fd) != OK) {
+    if (init_client_socket(res, &server.sockfd) != OK) {
         log_msg(ERROR, "init socket failed");
         return FATAL_ERROR;
     }
 
-    while (1) {
+    if (recv_msg(client_fd, &request) != OK) {
+        log_msg(ERROR, "no request received");
+        close(client_fd);
+        break;
+    }
 
-        if (recv_msg(client_fd, &request) != OK) {
-            log_msg(ERROR, "no request received");
-            close(client_fd);
-            break;
-        }
-
-        if (send_msg(server_fd, &request) != OK) {
-            log_msg(ERROR, "no request sent");
-            close(server_fd);
-            break;
-        }
-        
-        if (recv_msg(server_fd, &request) != OK) {
-            log_msg(ERROR, "no request received");
-            close(server_fd);
-            break;
-        }
-
-        if (send_msg(client_fd, &request) != OK) {
-            log_msg(ERROR, "no request sent");
-            close(client_fd);
-            break;
-        }
-    
+    if (send_msg(server.sockfd, &request) != OK) {
+        log_msg(ERROR, "no request sent");
+        close(server.sockfd);
+        break;
     }
     
-    close(server_fd);
+    if (recv_msg(server.sockfd, &request) != OK) {
+        log_msg(ERROR, "no request received");
+        close(server.sockfd);
+        break;
+    }
+
+    if (send_msg(client_fd, &request) != OK) {
+        log_msg(ERROR, "no request sent");
+        close(client_fd);
+        break;
+    }
+    
+    close(server.sockfd);
 
     return OK;
 }
 
 char *identity = "load_balancer";
 
-int round_robin (int current, int n_servers) {
+static server_info round_robin (int current, int n_servers) {
     //TODO implement the logic of reading the table to choose the server
-    return (current + 1) % n_servers;
+    // READ THE FILE TABLE TO THE MEMORY
+    // return the correct next server.
+    cluster_data cluster;
+    server_info server;
+    //TODO function read table to cluster data
+
+    // round robin algorithm to choose the next server based only on the UP servers.
+    int idx;
+    for (idx = (current + 1) % n_servers; cluster.servers[idx].status != UP; idx = (idx + 1) % n_servers);
+    server = cluster.servers[idx];
+    
+    return server;
 }
 
-int least_connections (int current, int n_servers) {
-    return (current + 1) % n_servers;
+static server_info least_connections (int current, int n_servers) {
+    //TODO implement the logic of reading the table to choose the server
+    // READ THE FILE TABLE TO THE MEMORY
+    // return the correct next server.
+    cluster_data cluster;
+    server_info server;
+    server.active_connections = cluster.total_connections; // Initialize with a large number
+    //TODO function read table to cluster data
+    for(int i = 0; i < n_servers; i++) {
+        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections) {
+            server = cluster.servers[i];
+        }
+    }
+
+    return server;
 }
 
 extern char *optarg;
 
 int main (int argc, char **argv) {
-    int n_servers = 0, current_server = 0;
+    int n_servers = 0, current_server_id = 0;
     int option;
     char *port = NULL;
 
-    int (*policy)(int, int) = NULL;
+    server_info (*policy)(int, int) = NULL;
 
     while ((option = getopt(argc, argv, "rcls:p:")) != -1) {
         switch (option)
@@ -114,8 +132,6 @@ int main (int argc, char **argv) {
         fprintf(stderr, "Usage: %s [-l] [-f map_file] [-i interface]\n", argv[0]);
         return FATAL_ERROR;
     }
-    // TODO GET THE SERVERS INFO FROM THE CONFIG FILE
-
 
     int listen_fd;
     struct addrinfo *res;
@@ -140,19 +156,18 @@ int main (int argc, char **argv) {
                     continue;
                 }
 
-                current_server = policy(current_server, n_servers); //TODO maybe this return the addr of the server??
-                
+                server_info current_server = policy(current_server_id, n_servers); 
+                current_server_id = current_server.id;
                 #pragma omp task firstprivate(client_fd, current_server)
                 {
                     handle_connection(client_fd, current_server);
                     close(client_fd);
                 }
             
-                printf("Server %d\n", i);
+                printf("iteration %d\n", i);
             }
         }
     }
-
 
     close(listen_fd);
     return OK;
