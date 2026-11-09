@@ -94,7 +94,7 @@
     Essa estratégia aumenta a confiança de que a falha é real, evitando reiniciar desnecessariamente um servidor
     devido a uma eventual perda de pacote.
 
-    As principais informações que a tabela de estado armazena são: a porta, o número de conexões ativas e o estado de cada servidor, sendo
-    atualizada tanto pelo serviço de monitoramento quanto pelo LB, de modo a respeitar a política de balanceamento de conexões selecionada.
+    As principais informações que a tabela de estado armazena são: a porta, o endereço IP, o número de conexões ativas e o estado de cada servidor.
+    Além disso, também mantém informações globais, como o número total de conexções, sendo atualizada tanto pelo serviço de monitoramento quanto pelo LB, de modo a respeitar a política de balanceamento de conexões selecionada.
 
 \end{document}
