@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <omp.h>
+#include <semaphore.h>
 
 #include "../sharedLibs/utils.h"
 #include "../sharedLibs/logger.h"
@@ -13,6 +14,8 @@
 #include "lbUtils.h"
 
 char *identity = "LOAD_BALANCER";
+
+sem_t mutex;
 
 static int handle_connection(int client_fd, server_info server, int n_servers) {
     int id = omp_get_thread_num();
@@ -58,8 +61,10 @@ static int handle_connection(int client_fd, server_info server, int n_servers) {
         close(server.sockfd);
         return FATAL_ERROR;
     }
-    
+    sem_wait(&mutex);
     close_connection(server.sockfd, n_servers, server);
+    sem_post(&mutex);
+
     return OK;
 }
 
@@ -69,11 +74,14 @@ server_info round_robin(int *current, int n_servers) {
     server_info server = {0};
 
     init_table_buffer(&cluster, n_servers);
-
+    
+    sem_wait(&mutex);
     if (read_table(&table, &cluster) != OK) {
         free(cluster.servers);
+        sem_post(&mutex);
         return server;
     }
+    sem_post(&mutex);
 
     if(cluster.active_servers == 0){
         server.status = DOWN; // On return check if provided server is actually active (if not, none are);
@@ -89,9 +97,11 @@ server_info round_robin(int *current, int n_servers) {
     cluster.servers[idx].active_connections++;
     cluster.total_connections++;
 
+    sem_wait(&mutex);
     // Write back the updated active connections to the table file
     if (write_table(table, &cluster) != OK)
         log_msg(WARNING, "Failed to persist updated server table");
+    sem_post(&mutex);
 
     // Returns the selected server
     *current = idx;
@@ -111,11 +121,13 @@ server_info least_connections (int *current, int n_servers) {
 
     init_table_buffer(&cluster, n_servers);
 
+    sem_wait(&mutex);
     if (read_table(&table, &cluster) != OK) {
         free(cluster.servers);
+        sem_post(&mutex);
         return server;
     }
-
+    sem_post(&mutex);
     // Initialize with number greater than total connection amount
     // if all servers have active active_connections == total_connections, the least
     // connections check loop would not consider any server valid, thus the +1 is a safeguard
@@ -126,21 +138,22 @@ server_info least_connections (int *current, int n_servers) {
         free(cluster.servers);
         return server;
     }
-
+    int idx = 0;
     for (int i = 0; i < n_servers; i++){
         if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections){
             server = cluster.servers[i];
+            idx = i;
         }
     }
-
     *current = server.id;
-    cluster.servers[server.id].active_connections++;
+    server.active_connections = ++cluster.servers[idx].active_connections;
     cluster.total_connections++;
 
+    sem_wait(&mutex);
     // Write back the updated active connections to the table file
     if (write_table(table, &cluster) != OK)
         log_msg(WARNING, "Failed to persist updated server table");
-
+    sem_post(&mutex);
     // Free the allocated memory for servers
     free(cluster.servers);
 
@@ -148,13 +161,15 @@ server_info least_connections (int *current, int n_servers) {
 }
 
 int main (int argc, char **argv) {
-    int n_servers = 0, current_server_id = 0;
+    int n_servers = 0, current_server_id = -1;
     char *port = NULL;
 
     server_info (*policy)(int *, int) = NULL;
 
     if (read_cli_input(argc, argv, &policy, &n_servers, &port) == FATAL_ERROR)
         exit(FATAL_ERROR);
+
+    sem_init(&mutex, 0, 1);
 
     int listen_fd;
     struct addrinfo *res;
@@ -165,10 +180,10 @@ int main (int argc, char **argv) {
 
     #pragma omp parallel
     {        
-        #pragma omp single
+        #pragma omp single 
         {   
             while (1) {
-                log_msg(INFO, "Waiting for connections...\n");
+                log_msg(INFO, "Waiting for connections...");
                 socklen_t addr_len = sizeof(client_addr);
                 int client_fd = accept(listen_fd, (struct sockaddr *) &client_addr, &addr_len);
 
@@ -180,7 +195,7 @@ int main (int argc, char **argv) {
                 server_info current_server = policy(&current_server_id, n_servers);
                 // Couldn't find any active servers
                 if(current_server.status == DOWN){ 
-                    log_msg(ERROR, "No active servers available. Dropping.\n");
+                    log_msg(ERROR, "No active servers available. Dropping.");
                     close(client_fd);
                     continue; // Move on and keep trying
                 }
@@ -193,4 +208,7 @@ int main (int argc, char **argv) {
             }
         }
     }
+
+    close(listen_fd);
+    sem_destroy(&mutex);
 }

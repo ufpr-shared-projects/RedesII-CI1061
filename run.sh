@@ -66,4 +66,4 @@ pids+=("$!")
 make clean
 
 # Upper bound for how much time the clients will run
-sleep $((k * 10 + 5))
+sleep $(((k + 1) * 10 + 5))

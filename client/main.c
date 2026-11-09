@@ -1,6 +1,7 @@
 #include <unistd.h>
 #include <netdb.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
@@ -13,8 +14,11 @@ int main(int argc, char *argv[]) {
         log_msg(ERROR, "Correct usage: %s <lb-ip> <lb-port> <n-requests>", argv[0]);
         return 1;
     }
-
-    srand(0);
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    
+    // Combine seconds and nanosecs to make a unique seed
+    srand(ts.tv_nsec ^ ts.tv_sec); 
 
     char *host = argv[1];       // lb address
     char *port = argv[2];       // lb port
