@@ -80,9 +80,8 @@ for ((i = 0; i < n; i++)); do
     int_to_hex_le 1 >> "$table_file"
 done
 
-# Load balancer should run here, then the script will work!
 ./load_balancer_app -a "$policy" -s "$n" -p "$default_lb_port" > "./lb_file.txt" &
-# Without the load balancer the client tries to talk on 8080, where there is no one listening
+pids+=("$!")
 
 for ((i = 1; i <= m; i++)); do
     clientFile="./client$i.txt"

@@ -63,4 +63,5 @@ build
 server_app
 monitor_app
 client_app
+load_balancer_app
 *.txt
