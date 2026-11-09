@@ -8,6 +8,10 @@
 #define IP_SIZE 32
 #define PORT_SIZE 5
 
+#define DEACTIVATE_SERVER 0
+#define ACTIVATE_SERVER 1
+
+
 typedef struct ipport{
     char ip[IP_SIZE];
     char port[PORT_SIZE];
@@ -28,9 +32,26 @@ typedef struct cluster_data{
     struct server_info* servers; // actual individual server data
 } cluster_data;
 
-// receives a modified version of a table buffer
-// writes to the table file
-int modify_table(struct cluster_data* mod_table);
+#include <stdio.h>
+#include "utils.h"
+#include "table.h"
+#include "logger.h"
+
+
+int exlock_table(FILE** table_out);
+
+int shlock_table(FILE** table_out);
+
+int close_table(FILE* table);
+
+int write_to_file(FILE* table, cluster_data* mod_table);
+
+int read_table(FILE* table, cluster_data* mod_table);
+
+int init_table_buffer(cluster_data* table, int max_servers);
+
+int func_set(int operation, int server_id, cluster_data* table_buf);
+
 
 
 #endif //TABLE_H
