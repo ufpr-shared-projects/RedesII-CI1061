@@ -14,7 +14,7 @@
 
 
 typedef struct ipport {
-    unsigned int ip;
+    char ip[IP_SIZE];
     unsigned int port;
 } ipport;
 

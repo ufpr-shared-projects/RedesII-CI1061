@@ -64,12 +64,20 @@ int close_table(FILE* table) {
 int write_table(FILE* table, cluster_data* mod_table){
     int fdes = fileno(table);
 
+    rewind(table);
+    if (ftruncate(fdes, 0) < 0) {
+        log_msg(ERROR, "truncate");
+        flock(fdes, LOCK_UN);
+        fclose(table);
+        return FATAL_ERROR;
+    }
+
     // write header info
     char header[128];
     int header_len = snprintf(header, sizeof(header), "%d|%d|%d\n",
                    mod_table->max_servers, mod_table->active_servers, mod_table->total_connections);
 
-    if (fwrite(header, 1, header_len, table) != header_len) {
+    if (fwrite(header, 1, header_len, table) != (size_t) header_len) {
         log_msg(ERROR, "Failed to write cluster metadata");
         flock(fdes, LOCK_UN);
         fclose(table);
@@ -83,10 +91,10 @@ int write_table(FILE* table, cluster_data* mod_table){
             server_info s = mod_table->servers[i];
 
             char line[128];
-            int line_len = snprintf(line, sizeof(line), "%d|%d|%d|%d|%u|%u\n",
+            int line_len = snprintf(line, sizeof(line), "%d|%d|%d|%d|%s|%u\n",
                                s.active_connections, s.id, s.sockfd, s.status, s.addr.ip, s.addr.port);
 
-            if (fwrite(line, 1, line_len, table) != line_len) {
+            if (fwrite(line, 1, line_len, table) != (size_t) line_len) {
                 log_msg(ERROR, "Failed to write server table entries");
                 flock(fdes, LOCK_UN);
                 fclose(table);
@@ -119,9 +127,10 @@ int read_table(FILE** table, cluster_data* mod_table) {
         for (int i = 0; i < mod_table->max_servers; i++) {
             server_info *s = &mod_table->servers[i];
 
-            int fields = fscanf(*table, "%d|%d|%d|%d|%u|%u\n",
+            // %31[^|] means that it reads up to 31 characters but stops immediately if it finds a pipe
+            int fields = fscanf(*table, "%d|%d|%d|%d|%31[^|]|%u\n",
                                  &s->active_connections, &s->id, &s->sockfd, &s->status,
-                                 &s->addr.ip, &s->addr.port);
+                                 s->addr.ip, &s->addr.port);
 
             if (fields != 6) {
                 log_msg(ERROR, "Failed to read all server table entries");

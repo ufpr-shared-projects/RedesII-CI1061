@@ -39,11 +39,13 @@ void handle_connection(int connfd) {
 
         treat_workload(workload->seconds);
 
-        strncpy(response.data, response_quote, MSG_BUF_SIZE);
+        strncpy(response.data, response_quote, MSG_BUF_SIZE - 1);
+        response.data[MSG_BUF_SIZE - 1] = '\0'; // To remove the warning...
     } else if (request.type == HEALTH_CHECK) {
         log_msg(INFO, "Health check msg received");
 
-        strncpy(response.data, health_response, MSG_BUF_SIZE);
+        strncpy(response.data, health_response, MSG_BUF_SIZE - 1);
+        response.data[MSG_BUF_SIZE - 1] = '\0'; // To remove the warning...
     } else {
         log_msg(WARNING, "Unknown msg type %d", request.type);
     }

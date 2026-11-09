@@ -22,11 +22,10 @@ static int handle_connection(int client_fd, server_info server) {
     struct msg request; 
     struct addrinfo *res;
 
-    char host[IP_SIZE], port[PORT_SIZE];
-    snprintf(host, IP_SIZE, "%u", server.addr.ip);
+    char port[PORT_SIZE];
     snprintf(port, PORT_SIZE, "%u", server.addr.port);
 
-    if (init_client_res(&res, host, port) != OK) {
+    if (init_client_res(&res, server.addr.ip, port) != OK) {
         log_msg(ERROR, "init res failed");
         return FATAL_ERROR;
     }
@@ -161,9 +160,7 @@ int main (int argc, char **argv) {
                     continue;
                 }
 
-                server_info current_server = policy(&current_server_id, n_servers); 
-
-                current_server_id = current_server.id;
+                server_info current_server = policy(&current_server_id, n_servers);
 
                 #pragma omp task firstprivate(client_fd, current_server)
                 {
