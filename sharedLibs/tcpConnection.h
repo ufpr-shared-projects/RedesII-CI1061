@@ -2,6 +2,7 @@
 #define TCPCONNECTION_H
 
 #include <netdb.h>
+#include "table.h"
 
 #define MSG_BUF_SIZE 128
 
@@ -36,5 +37,7 @@ int init_client_socket(struct addrinfo *res, int *sockfd);
 int send_msg(int sockfd, const struct msg *m);
 
 int recv_msg(int sockfd, struct msg *m);
+
+int close_connection(int sockfd, int n_servers, server_info server);
 
 #endif //TCPCONNECTION_H

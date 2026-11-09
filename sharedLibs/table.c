@@ -2,11 +2,13 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/file.h>
+#include <omp.h>
 
 #include "utils.h"
 #include "table.h"
 #include "logger.h"
 
+omp_lock_t table_mutex;
 
 int init_table_buffer(cluster_data* table, int max_servers) {
     if (!table) {
@@ -31,12 +33,16 @@ int init_table_buffer(cluster_data* table, int max_servers) {
 // NOTE: All read operations are followed by eventual write, thus all locks must be exclusice
 // FILE* table is UNLOCKED and closed close_table() and, consequently, write_table()
 int lock_table(FILE** table) {
+    omp_set_lock(&table_mutex);
+    
     *table = fopen(TABLE_NAME, "r+");
 
     if (!*table) {
         log_msg(ERROR, "Server Table not found. Make sure the file exists");
         return FATAL_ERROR;
     }
+
+    
 
     // exclusive lock (write)
     if (flock(fileno(*table), LOCK_EX)) {
@@ -54,10 +60,15 @@ int close_table(FILE* table) {
         return FATAL_ERROR;
     }
 
-    if (fclose(table) != 0) {
+    int res;
+    if(table) res = fclose(table);
+
+    if (res != 0) {
         log_msg(ERROR, "Failed to close table file cleanly");
         return FATAL_ERROR;
     }
+    
+    omp_unset_lock(&table_mutex);
 
     return OK;
 }
@@ -72,6 +83,7 @@ int write_table(FILE* table, cluster_data* mod_table){
         fclose(table);
         return FATAL_ERROR;
     }
+
 
     // write header info
     char header[128];
@@ -104,7 +116,14 @@ int write_table(FILE* table, cluster_data* mod_table){
         }
     }
 
-    return close_table(table);
+    close_table(table);
+
+
+    system("cat server_table.txt >> log.txt");
+    system("echo '====================================' >> log.txt"); // VO APAGAR DPS ESSA GOSMA
+    // log_msg(ERROR, "============================");
+
+    return OK;
 }
 
 int read_table(FILE** table, cluster_data* mod_table) {

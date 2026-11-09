@@ -14,10 +14,10 @@
 
 char *identity = "LOAD_BALANCER";
 
-static int handle_connection(int client_fd, server_info server) {
+static int handle_connection(int client_fd, server_info server, int n_servers) {
     int id = omp_get_thread_num();
 
-    log_msg(INFO,"%d: Handling connection from client %d to server %d", id, client_fd, server.id);
+    log_msg(INFO,"%d: Handling connection from client %d to server %d (%d connections on server %d)", id, client_fd, server.id, server.active_connections, server.id);
 
     struct msg request; 
     struct addrinfo *res;
@@ -60,7 +60,7 @@ static int handle_connection(int client_fd, server_info server) {
     }
     
     close(server.sockfd);
-
+    close_connection(server.sockfd, n_servers, server);
     return OK;
 }
 
@@ -88,6 +88,7 @@ server_info round_robin(int *current, int n_servers) {
 
     // Increment the active connections for the chosen server
     cluster.servers[idx].active_connections++;
+    cluster.total_connections++;
 
     // Write back the updated active connections to the table file
     if (write_table(table, &cluster) != OK)
@@ -116,20 +117,26 @@ server_info least_connections (int *current, int n_servers) {
         return server;
     }
 
+    // Initialize with number greater than total connection amount
+    // if all servers have active active_connections == total_connections, the least
+    // connections check loop would not consider any server valid, thus the +1 is a safeguard
+    server.active_connections = cluster.total_connections + 1; 
+
     if(cluster.active_servers == 0){
         server.status = DOWN; // On return check if provided server is actually active (if not, none are);
         free(cluster.servers);
         return server;
     }
 
-    // Initialize with a large number
-    server.active_connections = cluster.total_connections;
-
-    for (int i = 0; i < n_servers; i++)
-        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections)
+    for (int i = 0; i < n_servers; i++){
+        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections){
             server = cluster.servers[i];
+        }
+    }
 
     *current = server.id;
+    cluster.servers[server.id].active_connections++;
+    cluster.total_connections++;
 
     // Write back the updated active connections to the table file
     if (write_table(table, &cluster) != OK)
@@ -181,7 +188,7 @@ int main (int argc, char **argv) {
 
                 #pragma omp task firstprivate(client_fd, current_server)
                 {
-                    handle_connection(client_fd, current_server);
+                    handle_connection(client_fd, current_server, n_servers);
                     close(client_fd);
                 }
             }

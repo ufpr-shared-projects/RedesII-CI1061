@@ -8,6 +8,7 @@
 #include "logger.h"
 #include "tcpConnection.h"
 #include "utils.h"
+#include "table.h"
 
 #define TAM_MAX 1024 // Max data buffer size
 #define TAM_FILA 5   // Connection queue size
@@ -144,6 +145,40 @@ int recv_msg(int sockfd, struct msg *m) {
 
         received += (size_t) n;
     }
+
+    return OK;
+}
+
+int close_connection(int sockfd, int n_servers, server_info server){
+    close(sockfd);
+
+    cluster_data cluster;
+    FILE *table;
+
+    init_table_buffer(&cluster, n_servers);
+
+    if (read_table(&table, &cluster) != OK) {
+        free(cluster.servers);
+        return FATAL_ERROR;
+    }
+
+    
+    
+
+    for(int i = 0; i < n_servers; i++) 
+        if(cluster.servers[i].id == server.id) 
+            if (cluster.servers[i].active_connections > 0) cluster.servers[i].active_connections--;
+            
+    
+    if (cluster.total_connections > 0) cluster.total_connections--;
+
+
+    // Write back the updated active connections to the table file
+    if (write_table(table, &cluster) != OK)
+        log_msg(WARNING, "Failed to persist updated server table");
+
+
+    free(cluster.servers);
 
     return OK;
 }
