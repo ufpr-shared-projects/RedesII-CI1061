@@ -59,7 +59,6 @@ static int handle_connection(int client_fd, server_info server, int n_servers) {
         return FATAL_ERROR;
     }
     
-    close(server.sockfd);
     close_connection(server.sockfd, n_servers, server);
     return OK;
 }
