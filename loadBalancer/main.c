@@ -76,10 +76,15 @@ server_info round_robin(int *current, int n_servers) {
         return server;
     }
 
-    // TODO SEE IF ALL SERVERS ARE DOWN
+    if(cluster.active_servers == 0){
+        server.status = DOWN; // On return check if provided server is actually active (if not, none are);
+        free(cluster.servers);
+        return server;
+    }
+    
     // round-robin algorithm. Chooses the next server based only on the healty servers.
     int idx;
-    for (idx = (*current + 1) % n_servers; cluster.servers[idx].status != ACTIVATE_SERVER; idx = (idx + 1) % n_servers);
+    for (idx = (*current + 1) % n_servers; cluster.servers[idx].status != UP; idx = (idx + 1) % n_servers);
 
     // Increment the active connections for the chosen server
     cluster.servers[idx].active_connections++;
@@ -111,11 +116,17 @@ server_info least_connections (int *current, int n_servers) {
         return server;
     }
 
+    if(cluster.active_servers == 0){
+        server.status = DOWN; // On return check if provided server is actually active (if not, none are);
+        free(cluster.servers);
+        return server;
+    }
+
     // Initialize with a large number
     server.active_connections = cluster.total_connections;
 
     for (int i = 0; i < n_servers; i++)
-        if (cluster.servers[i].status == ACTIVATE_SERVER && cluster.servers[i].active_connections < server.active_connections)
+        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections)
             server = cluster.servers[i];
 
     *current = server.id;
@@ -161,6 +172,12 @@ int main (int argc, char **argv) {
                 }
 
                 server_info current_server = policy(&current_server_id, n_servers);
+                // Couldn't find any active servers
+                if(current_server.status == DOWN){ 
+                    log_msg(ERROR, "No active servers available. Dropping.\n");
+                    close(client_fd);
+                    continue; // Move on and keep trying
+                }
 
                 #pragma omp task firstprivate(client_fd, current_server)
                 {

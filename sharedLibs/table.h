@@ -9,8 +9,8 @@
 #define IP_SIZE 32
 #define PORT_SIZE 5
 
-#define DEACTIVATE_SERVER 0
-#define ACTIVATE_SERVER 1
+#define DOWN 0
+#define UP 1
 
 
 typedef struct ipport {

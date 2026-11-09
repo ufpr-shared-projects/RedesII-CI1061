@@ -28,7 +28,8 @@ int init_table_buffer(cluster_data* table, int max_servers) {
     return OK;
 }
 
-
+// NOTE: All read operations are followed by eventual write, thus all locks must be exclusice
+// FILE* table is UNLOCKED and closed close_table() and, consequently, write_table()
 int lock_table(FILE** table) {
     *table = fopen(TABLE_NAME, "r+");
 
