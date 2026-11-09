@@ -11,26 +11,29 @@
 \begin{document}
     \maketitle
 
-    \section{Introdução e Descrição do Sistema}\label{sec:introducao}
+    \section{Descrição e Desenvolvimento do Sistema}\label{sec:introducao}
 
     Neste trabalho, foi desenvolvido um sistema cliente-servidor utilizando comunicação TCP concorrente.
     Além disso, um balanceador de cargas (\textit{LB}) é responsável por intermediar a comunicação entre essas duas entidades.
-    Há também um sistema de monitoramento, que periodicamente envia mensagens aos servidores para verificar sua saúde.
+    Há também um sistema de monitoramento, que periodicamente envia mensagens aos servidores para verificar sua saúde e que é
+    responsável por restaurar um servido em caso de falhas.
 
     O trabalho foi desenvolvido na linguagem C, com a biblioteca \textit{OpenMP} para a criação de \textit{threads}
     e um \textit{script} \texttt{.sh} para os testes.
 
-    Inicialmente, foram projetadas funções genéricas de conexão TCP, disponibilizadas em \texttt{sharedLibs}.
-    Em seguida, foi criado um \textit{logger} robusto para a depuração dos serviços distribuídos.
+    Inicialmente, foram projetadas funções genéricas de conexão TCP, disponibilizadas em \texttt{sharedLibs} junto com
+    um \textit{logger} robusto para a depuração dos serviços distribuídos.
     A etapa seguinte consistiu em criar um servidor e realizar conexões manualmente, a fim de verificar se a
     comunicação estava funcionando corretamente.
+
     Com isso validado, foi criado o serviço de monitoramento para $M$ servidores, inicialmente apenas verificando
     se cada um estava saudável ou não.
-    Em seguida, desenvolveu-se um protótipo do balanceador de cargas.
-    O cliente foi implementado e testado diretamente contra o servidor.
-    O arquivo de conexões foi definido pelo serviço de monitoramento, e o \textit{load balancer} foi então finalizado.
+    Em seguida, um protótipo do balanceador de cargas e o cliente foram implementados, o arquivo de conexões foi definido
+    pelo serviço de monitoramento e o LB foi finalizado.
     Com isso, o trabalho estava quase concluído, a última etapa consistiu no refinamento geral do código,
-    tornando os servidores autorrecuperáveis e criando o \textit{script} de testes.
+    tornar os servidores autorrecuperáveis e criar o \textit{script} de testes.
+
+    \clearpage
 
     \section{Decisões de Projeto}\label{sec:decisoes-de-projeto}
 
@@ -45,12 +48,11 @@
     escolhida em situações nas quais os parâmetros são fixos.
 
     Os testes do trabalho podem ser realizados manualmente, instanciando cada programa da maneira correta, ou
-    por meio do \textit{script} \texttt{run.sh}, que já possui, por padrão, uma distribuição de cargas pronta
-    para ser testada.
+    por meio do \textit{script} \texttt{run.sh}, que já possui, por padrão, pedidos para entrada mapeados.
 
     Um \textit{logger} foi implementado a fim de padronizar as saídas de cada um dos programas.
 
-    A tabela de monitoramento é mantida por um \textit{lock}, a fim de evitar condições de corrida entre o
+    A tabela de monitoramento é mantida por um semáforo, a fim de evitar condições de corrida entre o
     \textit{LB} e o sistema de monitoramento.
 
     \subsection{Clientes}\label{subsec:clientes}
@@ -65,7 +67,8 @@
     \subsection{Load Balancer}\label{subsec:load-balancer}
 
     O \textit{load balancer} considera que cada comunicação ocorre em apenas quatro etapas: a conexão entre o
-    cliente e o \textit{LB}, com o envio da mensagem inicial, a conexão com o servidor e o repasse da carga, a resposta do servidor e o repasse dessa resposta ao cliente.
+    cliente e o \textit{LB}, com o envio da mensagem inicial, a conexão com o servidor e o repasse da carga, a resposta do servidor e
+    então o encaminhamento desta resposta ao cliente.
     Dessa forma, sua implementação realiza essas conexões de maneira sequencial e sem laços de repetição.
 
     O \textit{load balancer} obtém suas informações a partir da tabela de monitoramento e a atualiza, de modo
@@ -91,8 +94,7 @@
     Essa estratégia aumenta a confiança de que a falha é real, evitando reiniciar desnecessariamente um servidor
     devido a uma eventual perda de pacote.
 
-    A tabela de estado armazena a porta, o número de conexões ativas e o estado de cada servidor, sendo
-    atualizada tanto pelo serviço de monitoramento quanto pelo \textit{load balancer}, de modo a respeitar a
-    política de balanceamento de conexões selecionada.
+    As principais informações que a tabela de estado armazena são: a porta, o número de conexões ativas e o estado de cada servidor, sendo
+    atualizada tanto pelo serviço de monitoramento quanto pelo LB, de modo a respeitar a política de balanceamento de conexões selecionada.
 
 \end{document}
