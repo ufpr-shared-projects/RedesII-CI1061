@@ -30,11 +30,13 @@ int main(int argc, char *argv[]) {
 
         if (init_client_res(&res, host, port) != OK) {
             log_msg(ERROR, "init res failed");
+            sleep(5);
             continue;
         }
 
         if (init_client_socket(res, &sockfd) != OK) {
             log_msg(ERROR, "init socket failed");
+            sleep(5);
             continue;
         }
 
@@ -48,6 +50,7 @@ int main(int argc, char *argv[]) {
         if (send_msg(sockfd, &request) != OK) {
             log_msg(ERROR, "send error");
             close(sockfd);
+            sleep(5);
             continue;
         }
 
@@ -56,6 +59,7 @@ int main(int argc, char *argv[]) {
         if (recv_msg(sockfd, &response) != OK) {
             log_msg(ERROR, "no response");
             close(sockfd);
+            sleep(5);
             continue;
         }
 
