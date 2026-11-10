@@ -3,18 +3,42 @@
 #include <omp.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
 #include "../sharedLibs/utils.h"
+#include "../sharedLibs/table.h"
 
 char *identity = "HEALTH"; // Service name printed in the logs
 
 static int request_errors = 0;
 #pragma omp threadprivate(request_errors)
 
-void handle_error(int *sockfd, char *host, char *port, char *error_msg) {
+void handle_error(int *sockfd, char *host, char *port, char *error_msg, int n_servers) {
     log_msg(ERROR, "%s:%s is DOWN %s", host, port, error_msg);
+    struct cluster_data cluster;
+    FILE *table;
+    if (request_errors == 0) {
+        init_table_buffer(&cluster, n_servers);
+        while (read_table(&table, &cluster) != OK) {
+            log_msg(WARNING, "Failed to read table");
+        }
+
+        unsigned int p = atoi(port);
+        for (int i = 0; i < cluster.max_servers; i++) {
+            if (strcmp(cluster.servers[i].addr.ip, host) == 0 && cluster.servers[i].addr.port == p) {
+                cluster.servers[i].status = DOWN;
+                cluster.total_connections -= cluster.servers[i].active_connections;
+                cluster.servers[i].active_connections = 0;
+                break;
+            }
+        }
+
+        while (write_table(table, &cluster) != OK) {
+            log_msg(WARNING, "Failed to write table");
+        }
+    }
 
     request_errors++;
 
@@ -23,6 +47,22 @@ void handle_error(int *sockfd, char *host, char *port, char *error_msg) {
         snprintf(command, sizeof(command), "./server_app %s &", port);
         system(command);
         request_errors = 0;
+        init_table_buffer(&cluster, n_servers);
+        while (read_table(&table, &cluster) != OK) {
+            log_msg(WARNING, "Failed to read table");
+        }
+
+        unsigned int p = atoi(port);
+        for (int i = 0; i < cluster.max_servers; i++) {
+            if (strcmp(cluster.servers[i].addr.ip, host) == 0 && cluster.servers[i].addr.port == p) {
+                cluster.servers[i].status = UP;
+                break;
+            }
+        }
+
+        while (write_table(table, &cluster) != OK) {
+            log_msg(WARNING, "Failed to write table");
+        }
     }
 
     if (sockfd != NULL)
@@ -35,6 +75,8 @@ int main(int argc, char *argv[]) {
         log_msg(ERROR, "Correct usage: %s <host> <port1> <port2> ...", argv[0]);
         return 1;
     }
+
+    int n_servers = argc - 2;
 
     char *host = argv[1]; // Monitored servers address
 
@@ -49,12 +91,12 @@ int main(int argc, char *argv[]) {
             struct addrinfo *res;
 
             if (init_client_res(&res, host, port) != OK) {
-                handle_error(NULL, host, port, "(init res failed)");
+                handle_error(NULL, host, port, "(init res failed)", n_servers);
                 continue;
             }
 
             if (init_client_socket(res, &sockfd) != OK) {
-                handle_error(NULL, host, port, "(init socket failed)");
+                handle_error(NULL, host, port, "(init socket failed)", n_servers);
                 continue;
             }
 
@@ -63,12 +105,12 @@ int main(int argc, char *argv[]) {
             request.type = HEALTH_CHECK;
 
             if (send_msg(sockfd, &request) != OK ) {
-                handle_error(&sockfd, host, port, "(send error)");
+                handle_error(&sockfd, host, port, "(send error)", n_servers);
                 continue;
             }
 
             if (recv_msg(sockfd, &response) != OK) {
-                handle_error(&sockfd, host, port, "(no response)");
+                handle_error(&sockfd, host, port, "(no response)", n_servers);
                 continue;
             }
 

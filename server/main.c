@@ -2,6 +2,8 @@
 #include <sys/socket.h>
 #include <netdb.h>
 #include <string.h>
+#include <time.h>
+#include <stdlib.h>
 
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
@@ -55,11 +57,24 @@ void handle_connection(int connfd) {
     close(connfd);
 }
 
+void kill_sever() {
+    log_msg(INFO, "Killing server");
+
+    exit(1);
+}
+
 int main(int argc, char *argv[]) {
     if (argc != 2) {
         log_msg(ERROR, "Correct usage: %s <porta>", argv[0]);
         return 1;
     }
+
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    
+    // Combine seconds and nanosecs to make a unique seed
+    srand(ts.tv_nsec ^ ts.tv_sec); 
+    int timeout = rand() % 100 + 1; // Random timeout between 1 and 10 seconds
 
     char *port = argv[1];
 
@@ -76,6 +91,7 @@ int main(int argc, char *argv[]) {
     {
         #pragma omp single nowait
         {
+            int timestamp = time(NULL) + timeout;
             while(1) {
                 log_msg(INFO, "Waiting for connections...");
 
@@ -86,7 +102,9 @@ int main(int argc, char *argv[]) {
                     log_msg(ERROR, "accept");
                     continue;
                 }
-
+                if (time(NULL) >= timestamp) {
+                    kill_sever();
+                }
                 #pragma omp task firstprivate(connfd)
                 handle_connection(connfd);
             }

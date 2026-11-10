@@ -162,9 +162,6 @@ int close_connection(int sockfd, int n_servers, server_info server){
         return FATAL_ERROR;
     }
 
-    
-    
-
     for(int i = 0; i < n_servers; i++) 
         if(cluster.servers[i].id == server.id) 
             if (cluster.servers[i].active_connections > 0) cluster.servers[i].active_connections--;

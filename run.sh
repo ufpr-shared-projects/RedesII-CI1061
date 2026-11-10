@@ -63,7 +63,7 @@ done
 ./monitor_app "$localhost" "${ports[@]}" > "./monitor_file.txt" 2>&1 &
 pids+=("$!")
 
-make clean
-
 # Upper bound for how much time the clients will run
 sleep $(((k + 1) * 10 + 5))
+
+make clean
