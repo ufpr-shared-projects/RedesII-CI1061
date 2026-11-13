@@ -39,38 +39,43 @@ int lock_table(FILE** table) {
 
     if (!*table) {
         log_msg(ERROR, "Server Table not found. Make sure the file exists");
+        omp_unset_lock(&table_mutex);
         return FATAL_ERROR;
     }
-
-    
 
     // exclusive lock (write)
     if (flock(fileno(*table), LOCK_EX)) {
         log_msg(ERROR, "Unable to lock table for modifications");
         fclose(*table);
+        omp_unset_lock(&table_mutex);
         return FATAL_ERROR;
     }
 
     return OK;
 }
 
+// Undoes lock_table(): releases the file lock, closes the file and releases table_mutex.
+// Every path that got a table from lock_table()/read_table() must end here, otherwise
+// the next lock_table() call in this process blocks forever.
 int close_table(FILE* table) {
-    if (flock(fileno(table), LOCK_UN) < 0) {
-        log_msg(WARNING, "Failed to unlock table file");
-        return FATAL_ERROR;
+    int status = OK;
+
+    if (table) {
+        if (flock(fileno(table), LOCK_UN) < 0) {
+            log_msg(WARNING, "Failed to unlock table file");
+            status = FATAL_ERROR;
+        }
+
+        // fclose also drops the file lock, so the table is released even if LOCK_UN failed
+        if (fclose(table) != 0) {
+            log_msg(ERROR, "Failed to close table file cleanly");
+            status = FATAL_ERROR;
+        }
     }
 
-    int res;
-    if(table) res = fclose(table);
-
-    if (res != 0) {
-        log_msg(ERROR, "Failed to close table file cleanly");
-        return FATAL_ERROR;
-    }
-    
     omp_unset_lock(&table_mutex);
 
-    return OK;
+    return status;
 }
 
 int write_table(FILE* table, cluster_data* mod_table){
@@ -79,8 +84,7 @@ int write_table(FILE* table, cluster_data* mod_table){
     rewind(table);
     if (ftruncate(fdes, 0) < 0) {
         log_msg(ERROR, "truncate");
-        flock(fdes, LOCK_UN);
-        fclose(table);
+        close_table(table);
         return FATAL_ERROR;
     }
 
@@ -92,8 +96,7 @@ int write_table(FILE* table, cluster_data* mod_table){
 
     if (fwrite(header, 1, header_len, table) != (size_t) header_len) {
         log_msg(ERROR, "Failed to write cluster metadata");
-        flock(fdes, LOCK_UN);
-        fclose(table);
+        close_table(table);
         return FATAL_ERROR;
     }
 
@@ -109,8 +112,7 @@ int write_table(FILE* table, cluster_data* mod_table){
 
             if (fwrite(line, 1, line_len, table) != (size_t) line_len) {
                 log_msg(ERROR, "Failed to write server table entries");
-                flock(fdes, LOCK_UN);
-                fclose(table);
+                close_table(table);
                 return FATAL_ERROR;
             }
         }
@@ -133,13 +135,10 @@ int read_table(FILE** table, cluster_data* mod_table) {
         return FATAL_ERROR;
     }
 
-    int fdes = fileno(*table);
-
     // Read header
     if (fscanf(*table, "%d|%d|%d\n", &mod_table->max_servers, &mod_table->active_servers, &mod_table->total_connections) != 3) {
         log_msg(ERROR, "Failed to read cluster metadata");
-        flock(fdes, LOCK_UN);
-        fclose(*table);
+        close_table(*table);
         return FATAL_ERROR;
     }
 
@@ -154,10 +153,7 @@ int read_table(FILE** table, cluster_data* mod_table) {
 
             if (fields != 6) {
                 log_msg(ERROR, "Failed to read all server table entries");
-                free(mod_table->servers);
-                mod_table->servers = NULL;
-                flock(fdes, LOCK_UN);
-                fclose(*table);
+                close_table(*table);
                 return FATAL_ERROR;
             }
         }

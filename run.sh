@@ -3,6 +3,7 @@
 localhost=127.0.0.1
 default_lb_port=9090
 
+make purge
 make
 
 read -rp "How many servers should run? (N) " n

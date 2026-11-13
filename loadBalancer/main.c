@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <sys/file.h>
 #include <netdb.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,14 +82,15 @@ server_info round_robin(int *current, int n_servers) {
         sem_post(&mutex);
         return server;
     }
-    sem_post(&mutex);
 
     if(cluster.active_servers == 0){
         server.status = DOWN; // On return check if provided server is actually active (if not, none are);
+        close_table(table); // nothing to write back, but the table still has to be released
         free(cluster.servers);
+        sem_post(&mutex);
         return server;
     }
-    
+
     // round-robin algorithm. Chooses the next server based only on the healty servers.
     int idx;
     for (idx = (*current + 1) % n_servers; cluster.servers[idx].status != UP; idx = (idx + 1) % n_servers);
@@ -97,7 +99,6 @@ server_info round_robin(int *current, int n_servers) {
     cluster.servers[idx].active_connections++;
     cluster.total_connections++;
 
-    sem_wait(&mutex);
     // Write back the updated active connections to the table file
     if (write_table(table, &cluster) != OK)
         log_msg(WARNING, "Failed to persist updated server table");
@@ -127,32 +128,36 @@ server_info least_connections (int *current, int n_servers) {
         sem_post(&mutex);
         return server;
     }
-    sem_post(&mutex);
+
     // Initialize with number greater than total connection amount
     // if all servers have active active_connections == total_connections, the least
     // connections check loop would not consider any server valid, thus the +1 is a safeguard
-    server.active_connections = cluster.total_connections + 1; 
+    server.active_connections = cluster.total_connections; 
 
     if(cluster.active_servers == 0){
         server.status = DOWN; // On return check if provided server is actually active (if not, none are);
         free(cluster.servers);
+        close_table(table); // nothing to write back, but the table still has to be released
+        sem_post(&mutex);
         return server;
     }
+
     int idx = 0;
     for (int i = 0; i < n_servers; i++){
-        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections < server.active_connections){
+        if (cluster.servers[i].status == UP && cluster.servers[i].active_connections <= server.active_connections) {
             server = cluster.servers[i];
             idx = i;
         }
     }
+
     *current = server.id;
     server.active_connections = ++cluster.servers[idx].active_connections;
     cluster.total_connections++;
 
-    sem_wait(&mutex);
     // Write back the updated active connections to the table file
     if (write_table(table, &cluster) != OK)
         log_msg(WARNING, "Failed to persist updated server table");
+
     sem_post(&mutex);
     // Free the allocated memory for servers
     free(cluster.servers);
@@ -192,12 +197,13 @@ int main (int argc, char **argv) {
                     continue;
                 }
 
+                // Holds the client until some server is UP again
                 server_info current_server = policy(&current_server_id, n_servers);
-                // Couldn't find any active servers
-                if(current_server.status == DOWN){ 
-                    log_msg(ERROR, "No active servers available. Dropping.");
-                    close(client_fd);
-                    continue; // Move on and keep trying
+
+                while (current_server.status == DOWN) {
+                    log_msg(WARNING, "No active servers available. Retrying...");
+                    sleep(1);
+                    current_server = policy(&current_server_id, n_servers);
                 }
 
                 #pragma omp task firstprivate(client_fd, current_server)
