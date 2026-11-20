@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <semaphore.h>
 
 #include "../sharedLibs/logger.h"
 #include "../sharedLibs/tcpConnection.h"
@@ -11,6 +12,7 @@
 #include "../sharedLibs/table.h"
 
 char *identity = "HEALTH"; // Service name printed in the logs
+sem_t mutex;
 
 static int request_errors = 0;
 #pragma omp threadprivate(request_errors)
@@ -18,52 +20,60 @@ static int request_errors = 0;
 void handle_error(int *sockfd, char *host, char *port, char *error_msg, int n_servers) {
     log_msg(ERROR, "%s:%s is DOWN %s", host, port, error_msg);
     struct cluster_data cluster;
+    init_table_buffer(&cluster, n_servers);
+
     FILE *table;
+
+    sem_wait(&mutex);
     if (request_errors == 0) {
-        init_table_buffer(&cluster, n_servers);
-        while (read_table(&table, &cluster) != OK) {
+        while (read_table(&table, &cluster) != OK)
             log_msg(WARNING, "Failed to read table");
-        }
 
         unsigned int p = atoi(port);
         for (int i = 0; i < cluster.max_servers; i++) {
             if (strcmp(cluster.servers[i].addr.ip, host) == 0 && cluster.servers[i].addr.port == p) {
-                cluster.servers[i].status = DOWN;
                 cluster.total_connections -= cluster.servers[i].active_connections;
+                cluster.active_servers -= 1;
+                cluster.servers[i].status = DOWN;
                 cluster.servers[i].active_connections = 0;
                 break;
             }
         }
 
-        while (write_table(table, &cluster) != OK) {
+        while (write_table(table, &cluster) != OK)
             log_msg(WARNING, "Failed to write table");
-        }
     }
 
     request_errors++;
 
     if (request_errors >= 3) {
-        char command[64];
-        snprintf(command, sizeof(command), "./server_app %s &", port);
+        char command[128];
+        snprintf(command, sizeof(command), "./server_app %s >> revived_server_%s.txt 2>&1 &", port, port);
         system(command);
+        
         request_errors = 0;
-        init_table_buffer(&cluster, n_servers);
-        while (read_table(&table, &cluster) != OK) {
+
+        while (read_table(&table, &cluster) != OK)
             log_msg(WARNING, "Failed to read table");
-        }
+
 
         unsigned int p = atoi(port);
         for (int i = 0; i < cluster.max_servers; i++) {
             if (strcmp(cluster.servers[i].addr.ip, host) == 0 && cluster.servers[i].addr.port == p) {
                 cluster.servers[i].status = UP;
+                cluster.active_servers += 1;
                 break;
             }
         }
 
-        while (write_table(table, &cluster) != OK) {
+
+        log_msg(WARNING, "going to update state");
+        while (write_table(table, &cluster) != OK)
             log_msg(WARNING, "Failed to write table");
-        }
     }
+    sem_post(&mutex);
+
+    free(cluster.servers);
 
     if (sockfd != NULL)
         close(*sockfd);
@@ -79,6 +89,8 @@ int main(int argc, char *argv[]) {
     int n_servers = argc - 2;
 
     char *host = argv[1]; // Monitored servers address
+
+    sem_init(&mutex, 0, 1);
 
     #pragma omp parallel num_threads(argc - 2)
     {

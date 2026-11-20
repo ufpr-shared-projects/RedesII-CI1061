@@ -3,6 +3,7 @@
 localhost=127.0.0.1
 default_lb_port=9090
 
+make purge
 make
 
 read -rp "How many servers should run? (N) " n
@@ -20,6 +21,8 @@ cleanup() {
 }
 
 trap cleanup EXIT # Kills every process on the exit
+
+pkill -f server_app  # Redundant just as a safeguard (kill not bounded solely by port connection)
 
 for ((i = 1; i <= n; i++)); do
     port=$((3000 + i))

@@ -72,17 +72,19 @@ int main(int argc, char *argv[]) {
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
     
-    // Combine seconds and nanosecs to make a unique seed
+    // Combine seconds and nanosecs to make a unique seed (different random values every exec)
     srand(ts.tv_nsec ^ ts.tv_sec); 
-    int timeout = rand() % 100 + 1; // Random timeout between 1 and 10 seconds
+    int timeout = 10 + (rand() % (100 - 10 + 1)); // Random timeout between 10 and 100 seconds
 
     char *port = argv[1];
 
     int sockfd;
     struct addrinfo *res;
 
-    init_server_res(&res, port);
-    init_server_socket(res, &sockfd);
+    if (init_server_res(&res, port) != OK || init_server_socket(res, &sockfd) != OK) {
+        log_msg(ERROR, "Could not listen on port %s", port);
+        return 1;
+    }
 
     struct sockaddr_storage lb_addr;
     socklen_t addr_len;

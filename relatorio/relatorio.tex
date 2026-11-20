@@ -5,7 +5,7 @@
 \usepackage{amsmath}
 
 \title{Trabalho Prático – Balanceamento de Cargas}
-\author{EDUARDO KALUF GRR20241770\\PEDRO TAKEO SHIMA GRR20240627\\SERGIO SIVONEI DE SANT'ANA FILHO GRR20242337\\}
+\author{EDUARDO KALUF GRR20241770\\PEDRO TAKEO SHIMA GRR20240627\\SERGIO SIVONEI DE SANT'ANA FILHO GRR20242337}
 \date{\today}
 
 \begin{document}
@@ -13,25 +13,15 @@
 
     \section{Descrição e Desenvolvimento do Sistema}\label{sec:introducao}
 
-    Neste trabalho, foi desenvolvido um sistema cliente-servidor utilizando comunicação TCP concorrente.
-    Além disso, um balanceador de cargas (\textit{LB}) é responsável por intermediar a comunicação entre essas duas entidades.
-    Há também um sistema de monitoramento, que periodicamente envia mensagens aos servidores para verificar sua saúde e que é
-    responsável por restaurar um servido em caso de falhas.
+    Este trabalho apresenta um sistema cliente-servidor utilizando comunicação TCP concorrente. Um balanceador de cargas (\textit{LB}) é responsável por intermediar a comunicação entre essas duas entidades. Um sistema de monitoramento envia mensagens periodicamente aos servidores para verificar sua integridade e restaurá-los em caso de falha.
 
-    O trabalho foi desenvolvido na linguagem C, com a biblioteca \textit{OpenMP} para a criação de \textit{threads}
-    e um \textit{script} \texttt{.sh} para os testes.
+    O trabalho foi desenvolvido na linguagem C, com a biblioteca \textit{OpenMP} para a criação de \textit{threads} e um \textit{script} \texttt{.sh} para os testes.
 
-    Inicialmente, foram projetadas funções genéricas de conexão TCP, disponibilizadas em \texttt{sharedLibs} junto com
-    um \textit{logger} robusto para a depuração dos serviços distribuídos.
-    A etapa seguinte consistiu em criar um servidor e realizar conexões manualmente, a fim de verificar se a
-    comunicação estava funcionando corretamente.
+    Inicialmente, foram projetadas funções genéricas de conexão TCP, disponibilizadas em \texttt{sharedLibs} junto a um \textit{logger} robusto para a depuração dos serviços distribuídos. A partir dessa base, foram desenvolvidos um servidor e testes manuais de conexão para validar o funcionamento da comunicação.
 
-    Com isso validado, foi criado o serviço de monitoramento para $M$ servidores, inicialmente apenas verificando
-    se cada um estava saudável ou não.
-    Em seguida, um protótipo do balanceador de cargas e o cliente foram implementados, o arquivo de conexões foi definido
-    pelo serviço de monitoramento e o LB foi finalizado.
-    Com isso, o trabalho estava quase concluído, a última etapa consistiu no refinamento geral do código,
-    tornar os servidores autorrecuperáveis e criar o \textit{script} de testes.
+    Com a comunicação validada, foi criado o serviço de monitoramento para $M$ servidores, inicialmente responsável apenas por verificar a integridade de cada instância. Em seguida, foram implementados o cliente e um protótipo do balanceador de cargas, o qual foi finalizado após o serviço de monitoramento definir a estrutura da tabela de monitoramento.
+
+    Por fim, a última etapa consistiu no refinamento geral do código, na implementação da autorrecuperação dos servidores e na criação do \textit{script} de testes.
 
     \clearpage
 
@@ -41,60 +31,36 @@
 
     \subsection{Gerais}\label{subsec:gerais}
 
-    Optou-se por utilizar \textit{threads} com \textit{OpenMP} em detrimento do uso de \texttt{fork} de processos
-    em todo o código, a fim de manter um padrão de código, legibilidade e otimização.
+    Optou-se por utilizar \textit{threads} com \textit{OpenMP} em detrimento do uso de \texttt{fork} de processos em todo o código, a fim de manter um padrão de código, legibilidade e otimização.
 
-    O \texttt{getopt} é utilizado para facilitar a leitura de \textit{flags}, enquanto a leitura por índice é
-    escolhida em situações nas quais os parâmetros são fixos.
+    O \texttt{getopt} é utilizado para facilitar a leitura de \textit{flags}, enquanto a leitura por índice é escolhida em situações nas quais os parâmetros são fixos.
 
-    Os testes do trabalho podem ser realizados manualmente, instanciando cada programa da maneira correta, ou
-    por meio do \textit{script} \texttt{run.sh}, que já possui, por padrão, pedidos para entrada mapeados.
+    Os testes do trabalho podem ser realizados manualmente, instanciando cada programa da maneira correta, ou por meio do \textit{script} \texttt{run.sh}, que já possui, por padrão, pedidos para entrada mapeados.
 
     Um \textit{logger} foi implementado a fim de padronizar as saídas de cada um dos programas.
 
-    A tabela de monitoramento é mantida por um semáforo, a fim de evitar condições de corrida entre o
-    \textit{LB} e o sistema de monitoramento.
+    Para evitar condições de corrida e manter a persistência nos estados dos servidores, a tabela de monitoramento é mantida por dois semáforos: um a nível de processo e outro a nível de \textit{thread}.
 
     \subsection{Clientes}\label{subsec:clientes}
 
-    Os clientes têm seu tempo de execução determinado pela quantidade de requisições, mais um fator aleatório,
-    ou seja, em vez de definir por quantos $K$ segundos o cliente deve permanecer em operação, define-se um
-    número $K$ de requisições que ele realizará ao balanceador de cargas.
-    Cada uma dessas requisições envia uma carga aleatória, e o servidor permanece em \textit{sleep} pelo tempo
-    correspondente a essa carga.
-    Dessa forma, é possível simular o tráfego de dados, permitindo testar o trabalho de maneira consistente.
+    Os clientes têm seu tempo de execução determinado pela quantidade de requisições, mais um fator aleatório; ou seja, em vez de definir por quantos $K$ segundos o cliente deve permanecer em operação, define-se um número $K$ de requisições que ele realizará ao balanceador de cargas. Cada uma dessas requisições envia uma carga aleatória, e o servidor permanece em \textit{sleep} pelo tempo correspondente a essa carga. Dessa forma, é possível simular o tráfego de dados, permitindo testar o trabalho de maneira consistente.
 
     \subsection{Load Balancer}\label{subsec:load-balancer}
 
-    O \textit{load balancer} considera que cada comunicação ocorre em apenas quatro etapas: a conexão entre o
-    cliente e o \textit{LB}, com o envio da mensagem inicial, a conexão com o servidor e o repasse da carga, a resposta do servidor e
-    então o encaminhamento desta resposta ao cliente.
-    Dessa forma, sua implementação realiza essas conexões de maneira sequencial e sem laços de repetição.
+    O \textit{load balancer} considera que cada comunicação ocorre em apenas quatro etapas: a conexão entre o cliente e o \textit{LB}, com o envio da mensagem inicial; a conexão com o servidor e o repasse da carga; a resposta do servidor; e o encaminhamento desta resposta ao cliente. Dessa forma, sua implementação realiza essas conexões de maneira sequencial e sem laços de repetição.
 
-    O \textit{load balancer} obtém suas informações a partir da tabela de monitoramento e a atualiza, de modo
-    a manter o número de conexões existentes para cada servidor.
+    O \textit{load balancer} obtém suas informações a partir da tabela de monitoramento e a atualiza, de modo a manter o número de conexões existentes para cada servidor.
 
     \subsection{Servidores}\label{subsec:servidores}
 
-    Os servidores apenas escutam por conexões e respondem às mensagens de acordo com seu tipo: mensagens de
-    \textit{workload} levam a um \textit{sleep}, e mensagens de \textit{health} são respondidas instantaneamente.
-    Sua implementação é simples e concisa, sem maiores detalhes adicionais.
+    Os servidores apenas escutam por conexões e respondem às mensagens de acordo com seu tipo: mensagens de \textit{workload} levam a um \textit{sleep}, e mensagens de \textit{health} são respondidas instantaneamente. Sua implementação é simples e concisa, sem maiores detalhes adicionais.
 
     \subsection{Sistema de Monitoramento}\label{subsec:sistema-de-monitoramento}
 
-    O sistema de monitoramento é organizado em uma \textit{thread} por servidor, informação passada no momento
-    da inicialização do sistema.
-    Cada \textit{thread} estabelece periodicamente uma conexão com o respectivo servidor e envia uma mensagem
-    de \textit{health check} para verificar sua disponibilidade.
-    A cada verificação realizada, os dados da tabela de estado são atualizados, mantendo o \textit{load balancer}
-    informado sobre a situação atual dos servidores.
+    O sistema de monitoramento é organizado em uma \textit{thread} por servidor, informação passada no momento da inicialização do sistema. Cada \textit{thread} estabelece periodicamente uma conexão com o respectivo servidor e envia uma mensagem de \textit{health check} para verificar sua disponibilidade. A cada verificação realizada, os dados da tabela de estado são atualizados, mantendo o \textit{load balancer} informado sobre a situação atual dos servidores.
 
-    Quando o sistema de monitoramento detecta uma falha em um servidor, são realizadas até três tentativas de
-    conexão antes de considerá-lo efetivamente indisponível e reiniciá-lo.
-    Essa estratégia aumenta a confiança de que a falha é real, evitando reiniciar desnecessariamente um servidor
-    devido a uma eventual perda de pacote.
+    Quando o sistema de monitoramento detecta uma falha em um servidor, ele é considerado indisponível e então após três tentativas falhas de conexão o servidor é reiniciado. Essa estratégia aumenta a confiança de que a falha é real, evitando reiniciar desnecessariamente um servidor devido a uma eventual perda de pacote.
 
-    As principais informações que a tabela de estado armazena são: a porta, o endereço IP, o número de conexões ativas e o estado de cada servidor.
-    Além disso, também mantém informações globais, como o número total de conexções, sendo atualizada tanto pelo serviço de monitoramento quanto pelo LB, de modo a respeitar a política de balanceamento de conexões selecionada.
+    As principais informações que a tabela de estado armazena são: a porta, o endereço IP, o número de conexões ativas e o estado de cada servidor. Além disso, também mantém informações globais, como o número total de conexões, sendo atualizada tanto pelo serviço de monitoramento quanto pelo \textit{LB}, de modo a respeitar a política de balanceamento de conexões selecionada.
 
 \end{document}
