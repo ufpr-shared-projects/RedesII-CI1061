@@ -83,9 +83,9 @@ server_info round_robin(int *current, int n_servers) {
         return server;
     }
 
-    if(cluster.active_servers == 0){
-        server.status = DOWN; // On return check if provided server is actually active (if not, none are);
-        close_table(table); // nothing to write back, but the table still has to be released
+    if (cluster.active_servers == 0){
+        server.status = DOWN;
+        close_table(table);
         free(cluster.servers);
         sem_post(&mutex);
         return server;
@@ -129,15 +129,13 @@ server_info least_connections (int *current, int n_servers) {
         return server;
     }
 
-    // Initialize with number greater than total connection amount
-    // if all servers have active active_connections == total_connections, the least
-    // connections check loop would not consider any server valid, thus the +1 is a safeguard
-    server.active_connections = cluster.total_connections; 
+    // Initialize with number greater or equal than total connection amount
+    server.active_connections = cluster.total_connections;
 
-    if(cluster.active_servers == 0){
-        server.status = DOWN; // On return check if provided server is actually active (if not, none are);
+    if (cluster.active_servers == 0){
+        server.status = DOWN;
         free(cluster.servers);
-        close_table(table); // nothing to write back, but the table still has to be released
+        close_table(table);
         sem_post(&mutex);
         return server;
     }

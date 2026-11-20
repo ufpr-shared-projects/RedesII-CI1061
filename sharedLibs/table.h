@@ -37,14 +37,10 @@ int lock_table(FILE** table_out);
 
 int close_table(FILE* table);
 
-// locks the table file and reads; hands back the locked FILE* via table_out so
-// write_table can finish the same read-modify-write cycle and unlock it
 int read_table(FILE** table_out, cluster_data* mod_table);
 
-// write the modified table data to the file and unlocks it
 int write_table(FILE* table, cluster_data* mod_table);
 
-// receive an already allocated cluster_data struct and allocates the server_info array inside it (malloc)
 int init_table_buffer(cluster_data* table, int max_servers);
 
 
