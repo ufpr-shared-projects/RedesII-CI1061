@@ -59,7 +59,7 @@
 
     O sistema de monitoramento é organizado em uma \textit{thread} por servidor, informação passada no momento da inicialização do sistema. Cada \textit{thread} estabelece periodicamente uma conexão com o respectivo servidor e envia uma mensagem de \textit{health check} para verificar sua disponibilidade. A cada verificação realizada, os dados da tabela de estado são atualizados, mantendo o \textit{load balancer} informado sobre a situação atual dos servidores.
 
-    Quando o sistema de monitoramento detecta uma falha em um servidor, são realizadas até três tentativas de conexão antes de considerá-lo efetivamente indisponível e reiniciá-lo. Essa estratégia aumenta a confiança de que a falha é real, evitando reiniciar desnecessariamente um servidor devido a uma eventual perda de pacote.
+    Quando o sistema de monitoramento detecta uma falha em um servidor, ele é considerado indisponível e então após três tentativas falhas de conexão o servidor é reiniciado. Essa estratégia aumenta a confiança de que a falha é real, evitando reiniciar desnecessariamente um servidor devido a uma eventual perda de pacote.
 
     As principais informações que a tabela de estado armazena são: a porta, o endereço IP, o número de conexões ativas e o estado de cada servidor. Além disso, também mantém informações globais, como o número total de conexões, sendo atualizada tanto pelo serviço de monitoramento quanto pelo \textit{LB}, de modo a respeitar a política de balanceamento de conexões selecionada.
 
