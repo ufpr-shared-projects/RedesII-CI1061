@@ -54,9 +54,6 @@ int lock_table(FILE** table) {
     return OK;
 }
 
-// Undoes lock_table(): releases the file lock, closes the file and releases table_mutex.
-// Every path that got a table from lock_table()/read_table() must end here, otherwise
-// the next lock_table() call in this process blocks forever.
 int close_table(FILE* table) {
     int status = OK;
 
@@ -66,7 +63,6 @@ int close_table(FILE* table) {
             status = FATAL_ERROR;
         }
 
-        // fclose also drops the file lock, so the table is released even if LOCK_UN failed
         if (fclose(table) != 0) {
             log_msg(ERROR, "Failed to close table file cleanly");
             status = FATAL_ERROR;

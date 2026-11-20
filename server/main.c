@@ -81,7 +81,6 @@ int main(int argc, char *argv[]) {
     int sockfd;
     struct addrinfo *res;
 
-    // Without a listening socket accept() would fail forever in the loop below
     if (init_server_res(&res, port) != OK || init_server_socket(res, &sockfd) != OK) {
         log_msg(ERROR, "Could not listen on port %s", port);
         return 1;
