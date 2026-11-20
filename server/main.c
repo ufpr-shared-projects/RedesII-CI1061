@@ -72,9 +72,9 @@ int main(int argc, char *argv[]) {
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
     
-    // Combine seconds and nanosecs to make a unique seed
+    // Combine seconds and nanosecs to make a unique seed (different random values every exec)
     srand(ts.tv_nsec ^ ts.tv_sec); 
-    int timeout = rand() % 100 + 1; // Random timeout between 1 and 10 seconds
+    int timeout = 10 + (rand() % (100 - 10 + 1)); // Random timeout between 10 and 100 seconds
 
     char *port = argv[1];
 

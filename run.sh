@@ -22,6 +22,8 @@ cleanup() {
 
 trap cleanup EXIT # Kills every process on the exit
 
+pkill -f server_app  # Redundant just as a safeguard (kill not bounded solely by port connection)
+
 for ((i = 1; i <= n; i++)); do
     port=$((3000 + i))
 

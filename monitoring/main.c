@@ -47,8 +47,8 @@ void handle_error(int *sockfd, char *host, char *port, char *error_msg, int n_se
     request_errors++;
 
     if (request_errors >= 3) {
-        char command[64];
-        snprintf(command, sizeof(command), "./server_app %s &", port);
+        char command[128];
+        snprintf(command, sizeof(command), "./server_app %s >> revived_server_%s.txt 2>&1 &", port, port);
         system(command);
         
         request_errors = 0;

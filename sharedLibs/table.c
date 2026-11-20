@@ -88,7 +88,6 @@ int write_table(FILE* table, cluster_data* mod_table){
         return FATAL_ERROR;
     }
 
-
     // write header info
     char header[128];
     int header_len = snprintf(header, sizeof(header), "%d|%d|%d\n",
@@ -119,11 +118,6 @@ int write_table(FILE* table, cluster_data* mod_table){
     }
 
     close_table(table);
-
-
-    system("cat server_table.txt >> log.txt");
-    system("echo '====================================' >> log.txt"); // VO APAGAR DPS ESSA GOSMA
-    // log_msg(ERROR, "============================");
 
     return OK;
 }
