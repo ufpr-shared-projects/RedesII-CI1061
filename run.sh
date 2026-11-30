@@ -13,10 +13,12 @@ read -rp "Which load balancing policy should be used? (r)ound robin or (l)east c
 
 ports=()
 pids=()
+client_pids=()  ##!!!!!!!
 
-cleanup() {
+cleanup() {          ##!!!!!!!##!!!!!!!
     if ((${#pids[@]})); then
         kill "${pids[@]}" 2>/dev/null
+        wait "${pids[@]}" 2>/dev/null
     fi
 }
 
@@ -60,13 +62,17 @@ for ((i = 1; i <= m; i++)); do
     clientFile="./client$i.txt"
 
     ./client_app "$localhost" "$default_lb_port" "$k" > "$clientFile" 2>&1 &
-    pids+=("$!")
+    pid="$!"
+    pids+=("$pid")
+    client_pids+=("$pid")  ##!!!!!!!##!!!!!!!##!!!!!!!
 done
 
 ./monitor_app "$localhost" "${ports[@]}" > "./monitor_file.txt" 2>&1 &
 pids+=("$!")
 
-# Upper bound for how much time the clients will run
-sleep $(((k + 1) * 10 + 5))
+# Wait until all client processes complete their requests
+if ((${#client_pids[@]})); then ##!!!!!!!##!!!!!!!##!!!!!!!
+    wait "${client_pids[@]}"
+fi
 
 make clean
